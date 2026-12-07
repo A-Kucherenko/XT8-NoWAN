@@ -12,6 +12,9 @@
 */
 
 #include "rc.h"
+#if defined(RTAX95Q) && defined(RTCONFIG_HND_ROUTER_AX)
+#include <board.h>
+#endif
 
 #include <termios.h>
 #include <dirent.h>
@@ -1360,12 +1363,14 @@ wan_defaults(void)
 	char prefix[]="wanXXXXXX_", tmp[100];
 	char word[256], *next;
 	int unit;
+	int no_wan = xt8_wan_phy_disabled();
 _dprintf("%s: running...\n", __func__);
 
 	for(unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; ++unit){
 		snprintf(prefix, sizeof(prefix), "wan%d_", unit);
 
-		nvram_set(strcat_r(prefix, "ifname", tmp), "");
+		if (!no_wan)
+			nvram_set(strcat_r(prefix, "ifname", tmp), "");
 
 		for(t = router_defaults; t->name; ++t){
 			if(strncmp(t->name, "wan_", 4)!=0) continue;
@@ -1376,14 +1381,17 @@ _dprintf("%s: running...\n", __func__);
 		}
 	}
 
-	unit = WAN_UNIT_FIRST;
-	foreach(word, nvram_safe_get("wan_ifnames"), next){
-		snprintf(prefix, sizeof(prefix), "wan%d_", unit);
+	/* init_nvram() assigns XT8-NoWAN units without collapsing empty slots. */
+	if (!no_wan) {
+		unit = WAN_UNIT_FIRST;
+		foreach(word, nvram_safe_get("wan_ifnames"), next){
+			snprintf(prefix, sizeof(prefix), "wan%d_", unit);
 
-		if(dualwan_unit__nonusbif(unit))
-				nvram_set(strcat_r(prefix, "ifname", tmp), word);
+			if(dualwan_unit__nonusbif(unit))
+					nvram_set(strcat_r(prefix, "ifname", tmp), word);
 
-		++unit;
+			++unit;
+		}
 	}
 
 #ifdef RTCONFIG_MULTICAST_IPTV
@@ -3689,6 +3697,24 @@ void init_subunit(void)
 //  btn_xxxx_gpio
 //  led_xxxx_gpio
 static int reset_gpio = 1;
+#if defined(RTAX95Q) && defined(RTCONFIG_HND_ROUTER_AX)
+int xt8_wan_phy_disabled(void)
+{
+	char board_id[32] = {0};
+	BOARD_IOCTL_PARMS parms = { .string = board_id, .strLen = sizeof(board_id) };
+	int fd = open(BOARD_DEVICE_NAME, O_RDWR);
+	int ret;
+
+	if (fd < 0)
+		return 0;
+	ret = ioctl(fd, BOARD_IOCTL_GET_ID, &parms);
+	close(fd);
+
+	/* The XT8-NoWAN board parameters omit WAN on this board only. */
+	return ret == 0 && strncmp(board_id, "RTAX95Q_2", sizeof(board_id)) == 0;
+}
+#endif
+
 int init_nvram(void)
 {
 	const int sw_mode __attribute__((unused)) = sw_mode();
@@ -10012,18 +10038,24 @@ int init_nvram(void)
 #endif
 
 #if defined(RTAX95Q)
-	case MODEL_RTAX95Q:
+	case MODEL_RTAX95Q: {
+		const int no_wan = xt8_wan_phy_disabled();
+		char *radios = no_wan ? "eth3 eth4 eth5" : "eth4 eth5 eth6";
+		char *native_wan = no_wan ? "" : "eth0";
+#if defined(RTCONFIG_AMAS) || defined(RTCONFIG_DUALWAN)
+		char *wired = no_wan ? "eth0 eth1 eth2" : "eth1 eth2 eth3";
+#endif
 #ifdef RTCONFIG_COMFW
                 nvram_set_int("comfw_type", CF_RTAX95Q);
 #endif
 		update_rf_para();
 		nvram_set("lan_ifname", "br0");
 		if (is_router_mode()) {
-			nvram_set("lan_ifnames", "eth1 eth2 eth3 eth4 eth5 eth6");
-			nvram_set("wan_ifname", "eth0");
-			nvram_set("wan_ifnames", "eth0");
+			nvram_set("lan_ifnames", no_wan ? "eth0 eth1 eth2 eth3 eth4 eth5" : "eth1 eth2 eth3 eth4 eth5 eth6");
+			nvram_set("wan_ifname", native_wan);
+			nvram_set("wan_ifnames", native_wan);
 		} else {
-			nvram_set("lan_ifnames", "eth0 eth1 eth2 eth3 eth4 eth5 eth6");
+			nvram_set("lan_ifnames", no_wan ? "eth0 eth1 eth2 eth3 eth4 eth5" : "eth0 eth1 eth2 eth3 eth4 eth5 eth6");
 			nvram_set("wan_ifnames", "");
 			nvram_set("wan_ifname", "");
 		}
@@ -10031,7 +10063,7 @@ int init_nvram(void)
 			nvram_set("sw_mode", "3");
 			nvram_set("wlc_psta", "2");
 		}
-		nvram_set("wl_ifnames", "eth4 eth5 eth6");
+		nvram_set("wl_ifnames", radios);
 		nvram_set("wl0_vifnames", "wl0.1 wl0.2 wl0.3");
 		nvram_set("wl1_vifnames", "wl1.1 wl1.2 wl1.3");
 		nvram_set("wl2_vifnames", "wl2.1 wl2.2 wl2.3");
@@ -10045,7 +10077,7 @@ int init_nvram(void)
 		else
 #endif
 		{
-			nvram_set("sta_phy_ifnames", "eth4 eth5 eth6");
+			nvram_set("sta_phy_ifnames", radios);
 		}
 
 		if (nvram_get_int("re_mode") == 1) {
@@ -10053,9 +10085,9 @@ int init_nvram(void)
 			nvram_set("wait_wifi", "0");
 		}
 
-		nvram_set("eth_ifnames", "eth0");
-		nvram_set("sta_ifnames", "eth4 eth5 eth6");
-		nvram_set("wired_ifnames", "eth1 eth2 eth3");
+		nvram_set("eth_ifnames", native_wan);
+		nvram_set("sta_ifnames", radios);
+		nvram_set("wired_ifnames", wired);
 #endif
 
 		nvram_unset("0:ledbh39");
@@ -10094,38 +10126,38 @@ int init_nvram(void)
 		if (is_router_mode()) {
 			if (get_wans_dualwan()&WANSCAP_LAN) {
 				if (nvram_match("wans_lanport", "1"))
-					set_lan_phy("eth2 eth3");
+					set_lan_phy(no_wan ? "eth1 eth2" : "eth2 eth3");
 				else if (nvram_match("wans_lanport", "2"))
-					set_lan_phy("eth1 eth3");
+					set_lan_phy(no_wan ? "eth0 eth2" : "eth1 eth3");
 				else if (nvram_match("wans_lanport", "3"))
-					set_lan_phy("eth1 eth2");
+					set_lan_phy(no_wan ? "eth0 eth1" : "eth1 eth2");
 			}
 			else
-				set_lan_phy("eth1 eth2 eth3");
+				set_lan_phy(wired);
 
 			if (!(get_wans_dualwan()&WANSCAP_2G))
-				add_lan_phy("eth4");
+				add_lan_phy(no_wan ? "eth3" : "eth4");
 			if (!(get_wans_dualwan()&WANSCAP_5G)) {
-				add_lan_phy("eth5");
-				add_lan_phy("eth6");
+				add_lan_phy(no_wan ? "eth4" : "eth5");
+				add_lan_phy(no_wan ? "eth5" : "eth6");
 			}
 			if (nvram_get("wans_dualwan")) {
 				set_wan_phy("");
 				for(unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; ++unit) {
+					char *phy = "";
 					if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_LAN) {
 						if (nvram_match("wans_lanport", "1"))
-							sprintf(wan_if, "eth1");
+							phy = no_wan ? "eth0" : "eth1";
 						else if (nvram_match("wans_lanport", "2"))
-							sprintf(wan_if, "eth2");
+							phy = no_wan ? "eth1" : "eth2";
 						else if (nvram_match("wans_lanport", "3"))
-							sprintf(wan_if, "eth3");
-						add_wan_phy(wan_if);
+							phy = no_wan ? "eth2" : "eth3";
 					}
 					else if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_2G)
-						add_wan_phy("eth4");
+						phy = no_wan ? "eth3" : "eth4";
 					else if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_5G)
-						add_wan_phy("eth5");
-					else if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_WAN) {
+						phy = no_wan ? "eth4" : "eth5";
+					else if (!no_wan && get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_WAN) {
 						if (nvram_get("switch_wantag") && !nvram_match("switch_wantag", "") && !nvram_match("switch_wantag", "none")) {
 							int wan_vid = nvram_get_int("switch_wan0tagid");
 							if (wan_vid) {
@@ -10138,19 +10170,34 @@ int init_nvram(void)
 							add_wan_phy(the_wan_phy());
 					}
 					else if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_USB)
-						add_wan_phy("usb");
+						phy = "usb";
 #ifdef RTCONFIG_USB_MULTIMODEM
 					else if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_USB2)
-						add_wan_phy("usb2");
+						phy = "usb2";
 #endif
+					add_wan_phy(phy);
+					if (no_wan && !dualwan_unit__usbif(unit)) {
+						char key[24];
+						snprintf(key, sizeof(key), "wan%d_ifname", unit);
+						nvram_set(key, phy);
+					}
 				}
 			}
 			else
-				nvram_set("wan_ifnames", "eth0 usb");
+				nvram_set("wan_ifnames", no_wan ? "usb" : "eth0 usb");
 		}
 		else
 			nvram_unset("wan1_ifname");
 #endif	// RTCONFIG_DUALWAN
+
+		if (no_wan
+#ifdef RTCONFIG_DUALWAN
+		    && (!is_router_mode() || !nvram_get("wans_dualwan"))
+#endif
+		) {
+			nvram_set("wan0_ifname", "");
+			nvram_unset("wan1_ifname");
+		}
 
 		if (!nvram_get("ct_max"))
 			nvram_set("ct_max", "300000");
@@ -10170,6 +10217,7 @@ int init_nvram(void)
 #endif		
 
 		break;
+	}
 #endif
 #if defined(XT8PRO)
 	case MODEL_XT8PRO:
@@ -18001,7 +18049,7 @@ _dprintf("%s: set autowan_ifnames to be \"eth0 eth1\"\n", __func__);
 #elif defined(RTCONFIG_NO_WANPORT) || defined(RTCONFIG_NoETH)
 	set_wanscap_support("");
 #else
-	set_wanscap_support("wan");
+	set_wanscap_support(xt8_wan_phy_disabled() ? "" : "wan");
 #endif
 
 #ifdef DSL_AX82U

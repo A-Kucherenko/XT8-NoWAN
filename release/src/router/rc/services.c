@@ -19378,7 +19378,8 @@ void gen_lldpd_if(char *bind_ifnames)
 	char *lacp_ifs = nvram_get_int("lacp_enabled")?nvram_safe_get("lacp_ifnames"):NULL;
 #endif
 	char *wan_ifname =nvram_safe_get("wan0_ifname");
-	char *eth_ifnames =nvram_safe_get("eth_ifnames");
+	int no_wan = xt8_wan_phy_disabled();
+	char *eth_ifnames = nvram_safe_get(no_wan ? "wired_ifnames" : "eth_ifnames");
 #if defined(RTCONFIG_AMAS_WGN) && defined(WGN_HAVE_VLAN0)
 	char dpsta_ifname[32];
 #endif
@@ -19394,7 +19395,7 @@ void gen_lldpd_if(char *bind_ifnames)
 	if (nvram_get_int("x_Setting") == 0)
 	{
 		//skip no wan port model
-		if( !strstr(nvram_safe_get("wans_cap"), "wan"))
+		if (!no_wan && !strstr(nvram_safe_get("wans_cap"), "wan"))
 			return;
 
 		if(strcmp(wan_ifname, ""))
@@ -19545,6 +19546,7 @@ void start_amas_lldpd(void)
 /* TODO: clarify do we need to use lan_hostname instead of productid here */
 	char *productid = nvram_safe_get("productid");
 	int i = 0, isWan = 0;
+	int no_wan = xt8_wan_phy_disabled();
 	char buf[64] = {}, tmp[16] = {};
 	char ifnames[64] ,word[256], *next;
 	memset(bind_ifnames, 0x00, sizeof(bind_ifnames));
@@ -19677,8 +19679,8 @@ void start_amas_lldpd(void)
 
 		if(strcmp(nvram_safe_get("cfg_group"), "") == 0) // OB processing
 		{
-			strlcpy(ifnames, nvram_safe_get("eth_ifnames"), sizeof(ifnames));
-			isWan = 1;
+			strlcpy(ifnames, nvram_safe_get(no_wan ? "wired_ifnames" : "eth_ifnames"), sizeof(ifnames));
+			isWan = !no_wan;
 			foreach(word, ifnames, next)
 			{
 				if (i != 0)
@@ -19694,8 +19696,8 @@ void start_amas_lldpd(void)
 		fprintf(fp, "amas-utils-cli set cost -v %d\n", nvram_get_int("cfg_cost"));
 		if(!nvram_get_int("x_Setting"))
 		{
-			strlcpy(ifnames, nvram_safe_get("eth_ifnames"), sizeof(ifnames));
-			isWan = 1;
+			strlcpy(ifnames, nvram_safe_get(no_wan ? "wired_ifnames" : "eth_ifnames"), sizeof(ifnames));
+			isWan = !no_wan;
 		}
 		else
 		{

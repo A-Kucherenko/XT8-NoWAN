@@ -1087,6 +1087,12 @@ extern void start_gpy211_monitor();
 extern int hnd_boardid_cmp();
 #endif
 
+#if defined(RTAX95Q) && defined(RTCONFIG_HND_ROUTER_AX)
+int xt8_wan_phy_disabled(void);
+#else
+static inline int xt8_wan_phy_disabled(void) { return 0; }
+#endif
+
 #if defined(RTCONFIG_MULTISERVICE_WAN)
 typedef struct {
 	int unit;
