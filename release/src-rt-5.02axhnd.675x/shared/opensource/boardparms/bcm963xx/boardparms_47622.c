@@ -1418,13 +1418,13 @@ static bp_elem_t g_bcm96755map_rt_ax95q_2[] = {
     {bp_usGphyBaseAddress,       .u.us = BCM947622_PHY_BASE}, 
     {bp_ucPhyType0,              .u.uc = BP_ENET_NO_PHY},
     {bp_usConfigType,            .u.us = BP_ENET_CONFIG_MMAP}, // Cross bar switch
-    {bp_ulPortMap,               .u.ul = 0x3},
+    {bp_ulPortMap,               .u.ul = 0x1},
 	/* 53134 */
     {bp_ulPhyId0,                .u.ul = RGMII_DIRECT_3P3V | EXTSW_CONNECTED},
     {bp_ulPortFlags,             .u.ul = PORT_FLAG_TX_INTERNAL_DELAY | PORT_FLAG_RX_INTERNAL_DELAY},
 	/* 54991 (phy addr 0x7) */
-    {bp_ulPhyId1,                .u.ul = 6 |  PHY_INTEGRATED_VALID | MAC_IF_SERDES | PHY_EXTERNAL},
-    {bp_ulPhyId1,                .u.ul = 0x7 | PHY_EXTERNAL | PHY_TYPE_CL45GPHY},
+    //{bp_ulPhyId1,                .u.ul = 6 |  PHY_INTEGRATED_VALID | MAC_IF_SERDES | PHY_EXTERNAL},
+    //{bp_ulPhyId1,                .u.ul = 0x7 | PHY_EXTERNAL | PHY_TYPE_CL45GPHY},
 	/* 53134 */
     {bp_ucPhyType1,              .u.uc = BP_ENET_EXTERNAL_SWITCH},
     {bp_ucPhyAddress,            .u.uc = 0},
