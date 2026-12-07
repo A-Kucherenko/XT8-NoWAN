@@ -1,19 +1,12 @@
-name: Images 
+name: Images
 run-name: "Building images 🚀"
 on:
-  push:
-    # Update-feed and documentation commits must not restart firmware builds.
-    # Path filters are not evaluated for tag pushes, so tags still build.
-    paths-ignore:
-      - 'updates/**'
-      - '**/*.md'
-  pull_request:
   workflow_dispatch:
     inputs:
       model:
-        description: "Model id to build (e.g. rt-ax92u). Leave empty to build all models."
-        required: false
-        default: ""
+        description: "Model id to build"
+        required: true
+        default: "rt-ax95q"
         type: string
 
 permissions:
