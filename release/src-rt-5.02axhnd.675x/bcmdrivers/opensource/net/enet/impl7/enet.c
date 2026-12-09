@@ -30,6 +30,9 @@
 #include <linux/etherdevice.h>
 #include <linux/workqueue.h>
 #include "board.h"
+#if defined(CONFIG_BCM947622)
+#include "boardparms.h"
+#endif
 #include "mac_drv.h"
 #include "enet.h"
 #include "port.h"
@@ -2287,6 +2290,66 @@ static int bridge_stp_handler(struct notifier_block *nb, unsigned long event, vo
 }
 #endif /* CONFIG_BCM_KF_BRIDGE_STP */
 
+#if defined(CONFIG_BCM947622)
+static struct net_device *xt8_virtual_wan;
+
+static int xt8_virtual_wan_open(struct net_device *dev)
+{
+    netif_carrier_off(dev);
+    return 0;
+}
+
+static netdev_tx_t xt8_virtual_wan_xmit(struct sk_buff *skb, struct net_device *dev)
+{
+    dev->stats.tx_dropped++;
+    dev_kfree_skb_any(skb);
+    return NETDEV_TX_OK;
+}
+
+static const struct net_device_ops xt8_virtual_wan_ops = {
+    .ndo_open = xt8_virtual_wan_open,
+    .ndo_start_xmit = xt8_virtual_wan_xmit,
+    .ndo_set_mac_address = eth_mac_addr,
+    .ndo_validate_addr = eth_validate_addr,
+};
+
+/* Called under RTNL before any switch netdevices are registered. */
+static int __init xt8_register_virtual_wan(void)
+{
+    char board_id[20];
+    struct net_device *dev;
+    int rc;
+
+    if (BpGetBoardId(board_id) != BP_SUCCESS || strcmp(board_id, "RTAX95Q_2"))
+        return 0;
+
+    dev = alloc_etherdev(0);
+    if (!dev)
+        return -ENOMEM;
+
+    strlcpy(dev->name, "eth0", IFNAMSIZ);
+    dev->netdev_ops = &xt8_virtual_wan_ops;
+    eth_hw_addr_random(dev);
+    netif_carrier_off(dev);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,19,0)
+    dev->needs_free_netdev = true;
+#else
+    dev->destructor = free_netdev;
+#endif
+
+    rc = register_netdevice(dev);
+    if (rc) {
+        enet_err("Failed to reserve XT8 virtual WAN eth0: %d\n", rc);
+        free_netdev(dev);
+        return rc;
+    }
+
+    xt8_virtual_wan = dev;
+    pr_info("bcm_enet: reserved XT8 virtual WAN eth0 (no carrier)\n");
+    return 0;
+}
+#endif
+
 static void __ref bcm_enet_exit(void)
 {
     synchronize_net();
@@ -2326,6 +2389,12 @@ static void __ref bcm_enet_exit(void)
     enetxapi_queues_uninit(&enetx_channels);
     rtnl_lock();
     sw_free(&root_sw);
+#if defined(CONFIG_BCM947622)
+    if (xt8_virtual_wan) {
+        unregister_netdevice(xt8_virtual_wan);
+        xt8_virtual_wan = NULL;
+    }
+#endif
     rtnl_unlock();
 
     enet_err("ENET system destructed...\n");
@@ -2379,6 +2448,13 @@ int __init bcm_enet_init(void)
         goto exit;
 
     rtnl_lock();
+#if defined(CONFIG_BCM947622)
+    rc = xt8_register_virtual_wan();
+    if (rc) {
+        rtnl_unlock();
+        goto exit;
+    }
+#endif
     rc = sw_init(root_sw);
     rtnl_unlock();
     if (rc)
