@@ -982,6 +982,25 @@ get_uplinkports_linkrate(char *ifname)
 	int lret=0;
 	int len;
 	int verbose = nvram_get_int("verbose");
+#if defined(RTAX95Q)
+	if (access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+		char path[64], value[16];
+		int speed;
+
+		if (!ifname || (strcmp(ifname, "eth0") && strcmp(ifname, "eth2") && strcmp(ifname, "eth3")))
+			return 0;
+
+		/* Resolve the rate on the registered switch netdevice. */
+		snprintf(path, sizeof(path), "/sys/class/net/%s/carrier", ifname);
+		if (f_read_string(path, value, sizeof(value)) <= 0 || value[0] != '1')
+			return 0;
+		snprintf(path, sizeof(path), "/sys/class/net/%s/speed", ifname);
+		if (f_read_string(path, value, sizeof(value)) <= 0)
+			return 0;
+		speed = atoi(value);
+		return speed > 0 ? speed : 0;
+	}
+#endif
 #if defined(RTCONFIG_HND_ROUTER_AX_6710) || defined(BCM4912) || defined(BCM6756) || defined(BCM4906_504)
 	int lan_ports = 16;
 	int lrate[lan_ports+1];
