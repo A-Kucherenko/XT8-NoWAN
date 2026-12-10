@@ -1,0 +1,70 @@
+#!/bin/sh
+# Started once by sysinit on the XT8 with the reserved eth1.
+umask 077
+dir=/tmp/xt8-v51
+mkdir "$dir" || exit 0
+log=$dir/trace
+records=0
+
+emit() {
+    if [ "$records" -ge 256 ]; then
+        mv -f "$log" "$log.1" || exit 1
+        records=0
+    fi
+    read -r uptime_sec rest </proc/uptime
+    line="[xt8-v51 ${uptime_sec}s] $*"
+    printf '%s\n' "$line" >>"$log" || exit 1
+    printf '%s\n' "$line" >/dev/console 2>/dev/null
+    records=$((records + 1))
+}
+
+emit "observer started"
+previous=
+last_re=
+last_clients=
+last_addr=
+saved=0
+ticks=0
+while :; do
+    re=$(nvram get re_mode)
+    clients=$(pidof cfg_client)
+    pidfile=
+    if [ -r /var/run/cfg_client.pid ]; then
+        read -r pidfile </var/run/cfg_client.pid
+    fi
+    addr=$(ip -4 addr show dev br0 2>/dev/null | awk '$1 == "inet" { print $2; exit }')
+    state="re_mode=$re br0=$addr cfg_client=[$clients] pidfile=$pidfile"
+    if [ "$re" = 1 ]; then
+        for key in sw_mode cfg_master cfg_first_sync cfg_alive lan_state_t amas_ifname amas_path_stat re_conn_t wlready rc_service rc_service_pid sta_ifnames sta_phy_ifnames eth_ifnames wired_ifnames amas_eth0_ifname amas_eth0_state amas_eth0_ethType amas_ethif_type; do
+            state="$state $key=$(nvram get "$key")"
+        done
+        state="$state cfg_server=[$(pidof cfg_server)]"
+    fi
+    if [ "$state" != "$previous" ] || [ "$ticks" -ge 30 ]; then
+        emit "$state"
+        previous=$state
+        ticks=0
+    fi
+    if [ "$saved" = 0 ] && [ "$re" = 1 ] && [ "$last_re" = 1 ]; then
+        reason=
+        if [ -n "$last_clients" ] && [ "$clients" != "$last_clients" ]; then
+            reason=cfg_client_pid_change
+        elif [ -n "$last_addr" ] && [ "$last_addr" != "$addr" ] && [ -n "$last_clients" ]; then
+            reason=br0_address_change
+        elif [ -n "$clients" ] && [ -n "$pidfile" ]; then
+            case " $clients " in
+                *" $pidfile "*) ;;
+                *) reason=cfg_client_pidfile_mismatch ;;
+            esac
+        fi
+        if [ -n "$reason" ]; then
+            emit "first observed transition=$reason"
+            { if [ -f "$log.1" ]; then cat "$log.1"; fi; cat "$log"; } >"$dir/first-event" && saved=1
+        fi
+    fi
+    last_re=$re
+    last_clients=$clients
+    last_addr=$addr
+    ticks=$((ticks + 1))
+    sleep 2
+done

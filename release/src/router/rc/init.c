@@ -20563,6 +20563,14 @@ def_boot_reinit:
 		nvram_unset(amas_wlc_try_target_bssid);
 	}
 #endif
+#if defined(RTAX95Q)
+	if (access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+		char *diag_argv[] = { "/sbin/xt8-aimesh-trace", NULL };
+		pid_t diag_pid;
+
+		_eval(diag_argv, NULL, 0, &diag_pid);
+	}
+#endif
 	init_nvram();  // for system indepent part after getting model
 
 #ifdef RTCONFIG_JFFS_NVRAM

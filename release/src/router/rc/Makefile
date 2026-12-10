@@ -1053,6 +1053,9 @@ rc: $(OBJS) $(if $(RTCONFIG_CONNDIAG),libconn_diag.so,)
 install: all
 	@echo "[rc] Installing..."
 	@install -D rc $(INSTALLDIR)/sbin/rc
+ifeq ($(BUILD_NAME),RT-AX95Q)
+	@install -m 0755 xt8-aimesh-trace $(INSTALLDIR)/sbin/xt8-aimesh-trace
+endif
 	$(if $(RTCONFIG_DEBUG),,@$(STRIP) $(INSTALLDIR)/sbin/rc)
 	@chmod 0500 $(INSTALLDIR)/sbin/rc
 ifeq ($(RTCONFIG_BRCM_HOSTAPD),y)
