@@ -342,6 +342,16 @@ static int __init bp_parse_port(enetx_port_t *sw, const ETHERNET_MAC_INFO *emac_
         .is_wan = port_flags & PORT_FLAG_WAN_ONLY,
     };
 
+#if defined(CONFIG_BCM947622)
+    if (unit == SWITCH_UNIT_EXTERNAL && port < 3) {
+        char board_id[20];
+        static char * const names[] = { "eth0", "eth2", "eth3" };
+
+        if (BpGetBoardId(board_id) == BP_SUCCESS && !strcmp(board_id, "RTAX95Q_2"))
+            dev_name = names[port];
+    }
+#endif
+
     oam_idx = oam_idx; /* Satisfy compiler warning */
 
     if (port_create(&port_info, sw, &p) > 0)
