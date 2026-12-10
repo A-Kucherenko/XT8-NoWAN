@@ -10012,18 +10012,19 @@ int init_nvram(void)
 #endif
 
 #if defined(RTAX95Q)
-	case MODEL_RTAX95Q:
+	case MODEL_RTAX95Q: {
+		const int reserved = access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0;
 #ifdef RTCONFIG_COMFW
                 nvram_set_int("comfw_type", CF_RTAX95Q);
 #endif
 		update_rf_para();
 		nvram_set("lan_ifname", "br0");
 		if (is_router_mode()) {
-			nvram_set("lan_ifnames", "eth1 eth2 eth3 eth4 eth5 eth6");
+			nvram_set("lan_ifnames", reserved ? "eth2 eth3 eth4 eth5 eth6" : "eth1 eth2 eth3 eth4 eth5 eth6");
 			nvram_set("wan_ifname", "eth0");
 			nvram_set("wan_ifnames", "eth0");
 		} else {
-			nvram_set("lan_ifnames", "eth0 eth1 eth2 eth3 eth4 eth5 eth6");
+			nvram_set("lan_ifnames", reserved ? "eth0 eth2 eth3 eth4 eth5 eth6" : "eth0 eth1 eth2 eth3 eth4 eth5 eth6");
 			nvram_set("wan_ifnames", "");
 			nvram_set("wan_ifname", "");
 		}
@@ -10055,7 +10056,7 @@ int init_nvram(void)
 
 		nvram_set("eth_ifnames", "eth0");
 		nvram_set("sta_ifnames", "eth4 eth5 eth6");
-		nvram_set("wired_ifnames", "eth1 eth2 eth3");
+		nvram_set("wired_ifnames", reserved ? "eth2 eth3" : "eth1 eth2 eth3");
 #endif
 
 		nvram_unset("0:ledbh39");
@@ -10096,12 +10097,12 @@ int init_nvram(void)
 				if (nvram_match("wans_lanport", "1"))
 					set_lan_phy("eth2 eth3");
 				else if (nvram_match("wans_lanport", "2"))
-					set_lan_phy("eth1 eth3");
+					set_lan_phy(reserved ? "eth3" : "eth1 eth3");
 				else if (nvram_match("wans_lanport", "3"))
-					set_lan_phy("eth1 eth2");
+					set_lan_phy(reserved ? "eth2" : "eth1 eth2");
 			}
 			else
-				set_lan_phy("eth1 eth2 eth3");
+				set_lan_phy(reserved ? "eth2 eth3" : "eth1 eth2 eth3");
 
 			if (!(get_wans_dualwan()&WANSCAP_2G))
 				add_lan_phy("eth4");
@@ -10113,6 +10114,8 @@ int init_nvram(void)
 				set_wan_phy("");
 				for(unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; ++unit) {
 					if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_LAN) {
+						if (reserved && nvram_match("wans_lanport", "1"))
+							continue;
 						if (nvram_match("wans_lanport", "1"))
 							sprintf(wan_if, "eth1");
 						else if (nvram_match("wans_lanport", "2"))
@@ -10170,6 +10173,7 @@ int init_nvram(void)
 #endif		
 
 		break;
+	}
 #endif
 #if defined(XT8PRO)
 	case MODEL_XT8PRO:
