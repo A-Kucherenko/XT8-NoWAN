@@ -2507,6 +2507,16 @@ void get_phy_port_mapping(phy_port_mapping *port_mapping)
 		return;
 
 	memcpy(port_mapping, &port_mapping_static, sizeof(phy_port_mapping));
+#if defined(RTAX95Q)
+	if (access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+		/* W0 now uses the physical LAN1 PHY. Keep LAN2, LAN3 and USB. */
+		port_mapping->port[0].phy_port_id = port_mapping->port[1].phy_port_id;
+		port_mapping->port[0].max_rate = port_mapping->port[1].max_rate;
+		memmove(&port_mapping->port[1], &port_mapping->port[2],
+			(port_mapping->count - 2) * sizeof(port_mapping->port[0]));
+		--port_mapping->count;
+	}
+#endif
 
 	port_mapping->extsw_count = 0;
 #if defined(RTCONFIG_EXT_RTL8365MB) 
