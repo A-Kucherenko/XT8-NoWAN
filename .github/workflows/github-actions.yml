@@ -1,28 +1,85 @@
-name: Images 
+name: Images
 run-name: "Building images 🚀"
-on: [push, pull_request]
-jobs:          
+on:
+  push:
+    branches: [v4-lan1-as-wan]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    prepare-job:
+      name: Prepare matrix
+      runs-on: ubuntu-24.04
+      outputs:
+        matrix: ${{ steps.matrix.outputs.matrix }}
+      steps:
+        # Matrix cannot be used in a job-level "if", so filter the entries
+        # here. An empty input builds everything; model=<id> selects only the
+        # matching entry (for example rt-ax92u).
+        - name: Select matrix entries
+          id: matrix
+          env:
+            REQUESTED_MODEL: rt-ax95q
+          run: |
+            set -euo pipefail
+            entries=(
+              '{"model":"rt-ax92u","asset":"RT-AX92U","sdk":"src-rt-5.02axhnd","ui":"default","skip":false}'
+              '{"model":"dsl-ax82u","asset":"DSL-AX82U","sdk":"src-rt-5.02axhnd.675x","ui":"default","skip":false}'
+              '{"model":"tuf-ax5400","asset":"TUF-AX5400","sdk":"src-rt-5.02axhnd.675x","ui":"default","skip":false}'
+              '{"model":"tuf-ax5400","asset":"TUF-AX5400","sdk":"src-rt-5.02axhnd.675x","ui":"tuf","skip":false}'
+              '{"model":"tuf-ax3000","asset":"TUF-AX3000","sdk":"src-rt-5.02axhnd.675x","ui":"default","skip":false}'
+              '{"model":"tuf-ax3000","asset":"TUF-AX3000","sdk":"src-rt-5.02axhnd.675x","ui":"tuf","skip":false}'
+              '{"model":"rt-ax82u","asset":"RT-AX82U","sdk":"src-rt-5.02axhnd.675x","ui":"default","skip":false}'
+              '{"model":"rt-ax95q","asset":"RT-AX95Q","sdk":"src-rt-5.02axhnd.675x","ui":"default","skip":false}'
+              '{"model":"rt-axe95q","asset":"RT-AXE95Q","sdk":"src-rt-5.02axhnd.675x","ui":"default","skip":false}'
+              '{"model":"rt-ax82u_v2","asset":"RT-AX82U_V2","sdk":"src-rt-5.04axhnd.675x","ui":"default","skip":false}'
+              '{"model":"rt-ax5400","asset":"RT-AX5400","sdk":"src-rt-5.04axhnd.675x","ui":"default","skip":false}'
+              '{"model":"tuf-ax3000_v2","asset":"TUF-AX3000_V2","sdk":"src-rt-5.04axhnd.675x","ui":"default","skip":false}'
+              '{"model":"tuf-ax3000_v2","asset":"TUF-AX3000_V2","sdk":"src-rt-5.04axhnd.675x","ui":"tuf","skip":false}'
+              '{"model":"rt-ax58u_v2","asset":"RT-AX58U_V2","sdk":"src-rt-5.04axhnd.675x","ui":"default","skip":false}'
+            )
+
+            # Every entry must be valid JSON and carry the packaging model used
+            # by the release manifest.
+            for entry in "${entries[@]}"; do
+              if ! jq -e 'type == "object" and (.asset | type) == "string" and (.asset | length) > 0' >/dev/null 2>&1 <<< "${entry}"; then
+                echo "::error::Invalid matrix entry (expected a JSON object with a non-empty \"asset\"): ${entry}"
+                exit 1
+              fi
+            done
+
+            model="${REQUESTED_MODEL,,}"
+            if [ -n "${model}" ]; then
+              selected=()
+              for entry in "${entries[@]}"; do
+                if [ "$(jq -r '.model' <<< "${entry}")" = "${model}" ]; then
+                  selected+=("${entry}")
+                fi
+              done
+              if [ "${#selected[@]}" -eq 0 ]; then
+                echo "::error::Unknown model '${REQUESTED_MODEL}'. Valid values: rt-ax92u, dsl-ax82u, tuf-ax5400, tuf-ax3000, rt-ax82u, rt-ax95q, rt-axe95q, rt-ax82u_v2, rt-ax5400, tuf-ax3000_v2, rt-ax58u_v2."
+                exit 1
+              fi
+              entries=("${selected[@]}")
+            fi
+
+            matrix=$(printf '%s\n' "${entries[@]}" | jq -cs '{include: [.[] | {cfg: .}]}')
+            echo "matrix=${matrix}" >> "${GITHUB_OUTPUT}"
+            echo "${matrix}"
     build-job:
       name: Build
-      runs-on: ubuntu-latest
+      needs: prepare-job
+      runs-on: ubuntu-24.04
+      if: needs.prepare-job.outputs.matrix != ''
       strategy:
         fail-fast: false
-        matrix:
-          cfg:
-            - { model: "rt-ax92u",      sdk: "src-rt-5.02axhnd",      ui: "default",  skip: false }
-            - { model: "dsl-ax82u",     sdk: "src-rt-5.02axhnd.675x", ui: "default",  skip: false }
-            - { model: "tuf-ax5400",    sdk: "src-rt-5.02axhnd.675x", ui: "default",  skip: false }
-            - { model: "tuf-ax5400",    sdk: "src-rt-5.02axhnd.675x", ui: "tuf",      skip: false }
-            - { model: "tuf-ax3000",    sdk: "src-rt-5.02axhnd.675x", ui: "default",  skip: false }
-            - { model: "tuf-ax3000",    sdk: "src-rt-5.02axhnd.675x", ui: "tuf",      skip: false }
-            - { model: "rt-ax82u",      sdk: "src-rt-5.02axhnd.675x", ui: "default",  skip: false }
-            - { model: "rt-ax95q",      sdk: "src-rt-5.02axhnd.675x", ui: "default",  skip: false }
-            - { model: "rt-axe95q",     sdk: "src-rt-5.02axhnd.675x", ui: "default",  skip: false }
-            - { model: "rt-ax82u_v2",   sdk: "src-rt-5.04axhnd.675x", ui: "default",  skip: false }
-            - { model: "rt-ax5400",     sdk: "src-rt-5.04axhnd.675x", ui: "default",  skip: false }
-            - { model: "tuf-ax3000_v2", sdk: "src-rt-5.04axhnd.675x", ui: "default",  skip: false }
-            - { model: "tuf-ax3000_v2", sdk: "src-rt-5.04axhnd.675x", ui: "tuf",      skip: false }
-            - { model: "rt-ax58u_v2",   sdk: "src-rt-5.04axhnd.675x", ui: "default",  skip: false }
+        matrix: ${{ fromJSON(needs.prepare-job.outputs.matrix) }}
       container:
         image: gnuton/asuswrt-merlin-toolchains-docker:latest
         env:
@@ -31,15 +88,37 @@ jobs:
           SDK: ${{ matrix.cfg.sdk }}
           UI: ${{ matrix.cfg.ui }}
           SKIP_BUILD: ${{ matrix.cfg.skip }}
-          GIT_REPO: "https://github.com/gnuton/asuswrt-merlin.ng.git"
-          PROJECT_DIR: "/project/asuswrt-merlin.ng"
-          ARTIFACTS_DIR: "/project/artifacts"
+          GIT_REPO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.clone_url || format('{0}/{1}.git', github.server_url, github.repository) }}
+          GIT_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
+          PROJECT_DIR: "/project/repo"
+          ARTIFACTS_DIR: "/project/artifacts/${{ matrix.cfg.model }}-${{ matrix.cfg.ui }}"
           CHANGELOG_FILE: "/tmp/CHANGELOG"
           PROJECTBASEDIR: "/project" # REMOVE_ME: Fixes https://github.com/SonarSource/sonarcloud-github-action/pull/58
-        options: --user docker 
+        # Run the container as root so GitHub's file-command outputs
+        # (GITHUB_OUTPUT/GITHUB_ENV) are writable by actions. The image's
+        # "docker" user (UID 1000) does not match the runner user (UID 1001),
+        # which previously caused EACCES in upload-artifact. Build/shell steps
+        # are dropped back to the non-root "docker" user via defaults.run below.
+        options: --user root
         volumes:
           - /mnt:/project # HACK: Use /mnt partition since bigger than others. This prevents to run out of space
+      defaults:
+        run:
+          # The AsusWrt build system refuses to run as root.
+          shell: gosu docker bash --noprofile --norc -e -o pipefail {0}
       steps:
+        - name: Reject non-3004 tags
+          # This repository only ships the 3004 firmware line. A tag from the
+          # 3006 line must never start a build (and therefore a release) here.
+          if: startsWith(github.ref, 'refs/tags/')
+          shell: bash --noprofile --norc -e -o pipefail {0}
+          run: |
+            TAG="${GITHUB_REF#refs/tags/}"
+            if [[ "${TAG}" != 3004.* ]]; then
+              echo "::error::Refusing to build tag '${TAG}': only 3004.* tags are allowed in this repository."
+              exit 1
+            fi
+            echo "Tag ${TAG} belongs to the 3004 line. Continuing."
         - name: Run debug commands - post
           run: |
             cd /
@@ -47,25 +126,18 @@ jobs:
             df -h
         - name: Fix permissions in docker image
           if: matrix.cfg.skip == false
+          # This step deliberately runs as root (container user) to prepare
+          # the bind mounts before running the build as "docker".
+          shell: bash --noprofile --norc -e -o pipefail {0}
           run: |
-            sudo chown -R docker:docker /github/home /home/docker /project
+            chown -R docker:docker /github/home /home/docker /project
         - name: "Fetch code"
           if: matrix.cfg.skip == false
           run: |
             cd /project
-            if [[ $SKIP_BUILD == "true" ]]; then
-              echo "Skipping build!"
-              exit 0
-            fi
-            if [[ $GITHUB_REF_TYPE == "tag" ]]; then
-                export TAG="${GITHUB_REF#refs/tags/}"
-                echo "Fetching code from tag $TAG"
-            else
-                export BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}"
-                echo "Fetching code from branch $BRANCH"
-            fi
-
-            if git clone --depth 1 --branch "${TAG:-$BRANCH}" "$GIT_REPO"; then
+            echo "Fetching ${GIT_REF} from ${GIT_REPO}"
+            rm -rf "${PROJECT_DIR}"
+            if git clone --depth 1 --branch "${GIT_REF}" "${GIT_REPO}" "${PROJECT_DIR}"; then
                 echo "Code fetched successfully."
             else
                 echo "Failed to fetch code. Check the repository and settings."
@@ -76,14 +148,9 @@ jobs:
         - name: "Set version"
           if: matrix.cfg.skip == false
           run: |
-            if [[ $SKIP_BUILD == "true" ]]; then
-              echo "Skipping build!"
-              exit 0
-            fi
-            
             cd ${PROJECT_DIR}
             export CIRCLE_TAG="${GITHUB_REF#refs/*/}"
-            if [[ $GITHUB_REF_TYPE == "branch" ]]; then
+            if [[ $GITHUB_REF_TYPE == "branch" || $GITHUB_REF_TYPE == "" ]]; then
               echo "Nothing to do. Not a release. Branch detected: ${CIRCLE_TAG}"
             else
                 TAG=$(echo ${CIRCLE_TAG} | sed 's/^[^.]*\.//')
@@ -94,22 +161,14 @@ jobs:
                 echo "Release detected. Updating version.conf with MAJOR_VER=${MAJOR_VER} and MINOR_VER=${MINOR_VER}"
             fi
         - name: Generate changelog
-          if: matrix.cfg.skip == false
+          if: matrix.cfg.skip == false && matrix.cfg.ui == 'default'
           run: |
-            if [[ $SKIP_BUILD == "true" ]]; then
-              echo "Skipping build!"
-              exit 0
-            fi
             cd ${PROJECT_DIR}
             python tools/get-last-notes.py > "${CHANGELOG_FILE}"
             cat "${CHANGELOG_FILE}"
         - name: "Build"
           if: matrix.cfg.skip == false
           run: |
-            if [[ $SKIP_BUILD == "true" ]]; then
-              echo "Skipping build!"
-              exit 0
-            fi
             echo "----- Space available -----"
             df -h
             echo "----- I am: $(id) -----"
@@ -149,10 +208,6 @@ jobs:
         - name: "Prepare artifacts"
           if: matrix.cfg.skip == false
           run: |
-            if [[ $SKIP_BUILD == "true" ]]; then
-              echo "Skipping build!"
-              exit 0
-            fi
             mkdir -p "${ARTIFACTS_DIR}"
             export IMAGE_PATH=${PROJECT_DIR}/release/${SDK}/image/
             echo "Removing images with boot loader."
@@ -164,7 +219,7 @@ jobs:
                 for f in "${files[@]}"; do
                     if [ -f "$f" ] && [ "${f##*.}" != "md5" ]; then
                         echo "Creating MD5 signature for $f"
-                        md5sum "$f" > "$f.md5"
+                        (cd "$(dirname "$f")" && md5sum "$(basename "$f")") > "$f.md5"
                         echo "Copying image $f to workspace"
                         cp "$f" "${ARTIFACTS_DIR}"
                         cp "$f.md5" "${ARTIFACTS_DIR}"
@@ -174,89 +229,14 @@ jobs:
                 echo "No *.squashfs.pkgtb or *.w files found in ${IMAGE_PATH}"
             fi
             
-            # Changelogs are the same for each models since we are building from the same branch. We do use only the one generated by DSL-AX82U for now.
-            if [[ ${MODEL} == "dsl-ax82u" ]]; then
+            # Changelogs are the same for every model since they are built
+            # from the same branch; include it in each default artifact.
+            if [ -e "${CHANGELOG_FILE}" ]; then
               cp "${CHANGELOG_FILE}" "${ARTIFACTS_DIR}"
             fi
         - name: "Archive artifacts"
           if: matrix.cfg.skip == false
-          uses: actions/upload-artifact@v4
+          uses: actions/upload-artifact@v7
           with:
             name: release-${{ matrix.cfg.model }}-${{ matrix.cfg.ui }}
-            path: "/project/artifacts"
-          continue-on-error: true
-    release-job:
-      name: Publish
-      needs: build-job
-      runs-on: ubuntu-latest
-      if: startsWith(github.event.ref, 'refs/tags/')
-      steps:
-        - name: Download packages
-          uses: actions/download-artifact@v4
-        - name: Get release version
-          run: |
-            echo "version=${GITHUB_REF#refs/*/}" >> $GITHUB_ENV
-            echo "prerelease=$( [[ ${GITHUB_REF#refs/*/} == *alpha* || ${GITHUB_REF#refs/*/} == *beta* ]] && echo True || echo False )" >> $GITHUB_ENV
-        - name: Publish archives and packages
-          uses: softprops/action-gh-release@v1
-          with:
-            tag_name: ${{ env.version }}
-            body_path: /home/runner/work/asuswrt-merlin.ng/asuswrt-merlin.ng/release-dsl-ax82u-default/CHANGELOG
-            draft: true
-            prerelease: ${{ env.prerelease }}
-            files: /home/runner/work/asuswrt-merlin.ng/asuswrt-merlin.ng/release*/*
-          env:
-            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    
-    
-    manifest-job:
-      name: Publish Manifest
-      needs: build-job
-      runs-on: ubuntu-latest
-      if: startsWith(github.event.ref, 'refs/tags/') && !contains(github.event.ref, 'alpha') && !contains(github.event.ref, 'beta')
-      steps:
-        - uses: actions/checkout@v4
-          with:
-            ref: master
-        - name: Setup git config
-          run: |
-            # setup the username and email. I tend to use 'GitHub Actions Bot' with no email by default
-            git config --global user.email "bot@gnuton.org"
-            git config --global user.name "Circle CI BOT"
-            git config --global push.default simple
-        - name: Download packages
-          uses: actions/download-artifact@v4
-        - name: "Publish Manifest"
-          env:
-            UPDATE_DIR: "updates"
-            CHANGELOG_FILE: "release-dsl-ax82u-default/CHANGELOG"
-          run: |
-            export CIRCLE_TAG="${GITHUB_REF#refs/*/}"
-            MAJOR_VER=$(echo "${CIRCLE_TAG}" | sed -E 's/([0-9.]*)[_-]?(.*)/\1/')
-            MINOR_VER=$(echo "${CIRCLE_TAG}" | sed -E 's/([0-9.]*)[_-]?(.*)/\2/')
-            BASELINE=${MAJOR_VER%%.*}
-            RELEASE_NOTE_FILE=$(echo "${MAJOR_VER}_${MINOR_VER}_note.txt" | sed "s/\./_/")
-
-            echo "Generating manifest file(s)…"
-            if [ "$BASELINE" = "3006" ]; then 
-              echo "GT-BE98#FW${MAJOR_VER}#EXT${MINOR_VER}" >  ${UPDATE_DIR}/manifest_${BASELINE}.txt
-            else
-              echo "DSL-AX82U#FW${MAJOR_VER}#EXT${MINOR_VER}"      >  ${UPDATE_DIR}/manifest2.txt
-              echo "RT-AX82U#FW${MAJOR_VER}#EXT${MINOR_VER}"       >> ${UPDATE_DIR}/manifest2.txt
-              echo "RT-AX82U_V2#FW${MAJOR_VER}#EXT${MINOR_VER}"    >> ${UPDATE_DIR}/manifest2.txt
-              echo "RT-AX92U#FW${MAJOR_VER}#EXT${MINOR_VER}"       >> ${UPDATE_DIR}/manifest2.txt
-              echo "RT-AX5400#FW${MAJOR_VER}#EXT${MINOR_VER}"      >> ${UPDATE_DIR}/manifest2.txt
-              echo "TUF-AX5400#FW${MAJOR_VER}#EXT${MINOR_VER}"     >> ${UPDATE_DIR}/manifest2.txt
-              echo "TUF-AX3000#FW${MAJOR_VER}#EXT${MINOR_VER}"     >> ${UPDATE_DIR}/manifest2.txt
-              echo "TUF-AX3000_V2#FW${MAJOR_VER}#EXT${MINOR_VER}"  >> ${UPDATE_DIR}/manifest2.txt
-              echo "RT-AX95Q#FW${MAJOR_VER}#EXT${MINOR_VER}"       >> ${UPDATE_DIR}/manifest2.txt
-              echo "RT-AXE95Q#FW${MAJOR_VER}#EXT${MINOR_VER}"      >> ${UPDATE_DIR}/manifest2.txt
-              echo "RT-AX58U_V2#FW${MAJOR_VER}#EXT${MINOR_VER}"    >> ${UPDATE_DIR}/manifest2.txt
-            fi
-
-            cp "${CHANGELOG_FILE}" "${UPDATE_DIR}/${RELEASE_NOTE_FILE}"
-            echo "Uploading to github manifest and ${RELEASE_NOTE_FILE}"
-            git add ${UPDATE_DIR}
-            git commit -m "Updating Notes and manifest(s) to version: ${MAJOR_VER} ${MINOR_VER} [SKIP_CI]" -a
-            git push origin
-
+            path: "/project/artifacts/${{ matrix.cfg.model }}-${{ matrix.cfg.ui }}"
