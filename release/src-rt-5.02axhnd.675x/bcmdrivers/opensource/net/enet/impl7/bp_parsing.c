@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-10: assign LAN1 to eth0 and retain LAN2 and LAN3 names. */
 /*
    Copyright (c) 2015 Broadcom Corporation
    All Rights Reserved

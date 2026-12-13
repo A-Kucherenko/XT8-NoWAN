@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-13: reconcile STA selection after DPSTA setup. */
 /*
 
 	Copyright 2005, Broadcom Corporation

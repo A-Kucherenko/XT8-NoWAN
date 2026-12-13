@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-13: log cfgsync requesters. */
 /*
  * Miscellaneous services
  *

@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-10: omit the faulty RTAX95Q_2 WAN PHY and SerDes. */
 #include "bp_defs.h"
 #include "boardparms.h"
 #include "bcmSpiRes.h"
