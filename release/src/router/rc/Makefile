@@ -1,3 +1,4 @@
+# XT8-NoWAN (A-Kucherenko), 2026-12-10: install the XT8 diagnostic observer.
 
 include ../common.mak
 

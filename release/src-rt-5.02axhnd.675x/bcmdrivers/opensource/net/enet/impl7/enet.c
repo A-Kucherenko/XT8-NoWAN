@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-10: reserve a non-bridged eth1 without carrier. */
 /*
    <:copyright-BRCM:2015:DUAL/GPL:standard
    

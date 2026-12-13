@@ -1,4 +1,5 @@
 #!/bin/sh
+# XT8-NoWAN (A-Kucherenko), 2026-12-10: add console and RAM diagnostics.
 # Started once by sysinit on the XT8 with the reserved eth1.
 umask 077
 dir=/tmp/xt8-v51

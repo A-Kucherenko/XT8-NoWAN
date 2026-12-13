@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-10: read uplink rate and report the remapped WAN on eth0. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

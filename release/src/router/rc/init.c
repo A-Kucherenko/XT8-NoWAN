@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-10: adapt interface lists and start the diagnostic observer. */
 
 /*
 
