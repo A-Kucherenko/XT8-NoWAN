@@ -13,7 +13,7 @@ XT8-NoWAN restores routing on a ZenWiFi XT8 V1 that panics while initializing it
 | **v5.1** | Baseline for routing and Ethernet Backhaul | Tested on the affected unit with DHCP, NAT, internet access, wired AiMesh sync and Wi-Fi clients |
 | **v6.0 — Ethernet Backhaul Recovery Edition** | Pre-release for diagnosing wireless uplink selection | Built and inspected. Hardware validation pending |
 
-[GitHub Releases](https://github.com/A-Kucherenko/XT8-NoWAN/releases) · [Image SHA-256 checksums](SHA256SUMS.txt)
+Binary releases are pending licensing review. [Source revisions](TECHNICAL.md#source-provenance) · [Image SHA-256 checksums](SHA256SUMS.txt)
 
 **Wireless AiMesh Backhaul remains unconfirmed.** Client Wi-Fi works with a wired uplink on v5.1. Long-term stability is still under evaluation. Choose v5.1 for the tested wired setup.
 
