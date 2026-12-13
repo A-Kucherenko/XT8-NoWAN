@@ -18,7 +18,16 @@ emit() {
     records=$((records + 1))
 }
 
-emit "observer started"
+wifi_status() {
+    for band in 0 1 2; do
+        ctrl=/var/run/wl"$band"_wpa_supplicant
+        [ -d "$ctrl" ] || continue
+        wpa_cli-2.7 -p "$ctrl/" status 2>/dev/null |
+            awk -v band="$band" -F= '/^(bssid|freq|wpa_state)=/ {printf " wl%s_%s=%s",band,$1,$2}'
+    done
+}
+
+emit "observer started V6"
 previous=
 last_re=
 last_clients=
@@ -35,9 +44,10 @@ while :; do
     addr=$(ip -4 addr show dev br0 2>/dev/null | awk '$1 == "inet" { print $2; exit }')
     state="re_mode=$re br0=$addr cfg_client=[$clients] pidfile=$pidfile"
     if [ "$re" = 1 ]; then
-        for key in sw_mode cfg_master cfg_first_sync cfg_alive lan_state_t amas_ifname amas_path_stat re_conn_t wlready rc_service rc_service_pid sta_ifnames sta_phy_ifnames eth_ifnames wired_ifnames amas_eth0_ifname amas_eth0_state amas_eth0_ethType amas_ethif_type; do
+        for key in amas_path_stat_v3 amas_path_report_v3 amas_bdl_wanstate amas_wlc_action amas_wlc_action_band amas_wlc_action_state amas_wlc_active amas_send_action dpsta_ifnames amas_eth0_linkrate sw_mode cfg_master cfg_first_sync cfg_alive lan_state_t amas_ifname amas_path_stat re_conn_t wlready rc_service rc_service_pid sta_ifnames sta_phy_ifnames eth_ifnames wired_ifnames amas_eth0_ifname amas_eth0_state amas_eth0_ethType amas_ethif_type; do
             state="$state $key=$(nvram get "$key")"
         done
+        state="$state$(wifi_status) bh=[$(pidof amas_bhctrl)] lan=[$(pidof amas_lanctrl)] wlc=[$(pidof amas_wlcconnect)]"
         state="$state cfg_server=[$(pidof cfg_server)]"
     fi
     if [ "$state" != "$previous" ] || [ "$ticks" -ge 30 ]; then
