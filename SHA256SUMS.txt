@@ -1,0 +1,2 @@
+98060f8e2e7ce746a5d9bfe0b602db069da5ff106fe577296480b62170a5c56a  XT8-NoWAN-v5.1-RT-AX95Q_puresqubi.w
+3c080ac0559d65a6fb5eab3dd9db35c3d04eab1d208bcbb7a19c300f8e0d3e95  XT8-NoWAN-v6.0-RT-AX95Q_puresqubi.w
