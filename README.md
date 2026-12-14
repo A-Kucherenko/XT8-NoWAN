@@ -4,18 +4,38 @@
 
 XT8-NoWAN restores routing on a ZenWiFi XT8 V1 that panics while initializing its failed 2.5 GbE WAN PHY. It skips that hardware at boot and uses **LAN1 as the 1 GbE WAN or wired AiMesh uplink**. No board repair is required for this workaround.
 
-> **Only for XT8 V1 with Board ID `RTAX95Q_2`.** XT8 V2 is unsupported. Other revisions are untested. The original WAN socket stays unavailable. This independent project is unofficial and is not endorsed by ASUS or GNUton.
+> **XT8 V1 only.** Verify Board ID `RTAX95Q_2` before flashing. XT8 V2 is unsupported. Other revisions are untested. This unofficial project is independent of ASUS and GNUton.
 
-## Choose a build
+<p align="center"><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/"><img src="https://dlcdnwebimgs.asus.com/gain/4028456e-e51f-45f1-b467-c8eefb4c837e/w400" width="300" alt="ASUS ZenWiFi AX (XT8)"></a><br><sub>Product image © ASUS</sub></p>
 
-| Build | Intended use | Evidence |
+## Which firmware should I download?
+
+**Choose V5.1 for routing or wired AiMesh.** Both versions are pre-releases. Click a version for release notes or download the image directly.
+
+| Version | When to choose it | Firmware |
 |---|---|---|
-| **v5.1** | Baseline for routing and Ethernet Backhaul | Tested on the affected unit with DHCP, NAT, internet access, wired AiMesh sync and Wi-Fi clients |
-| **v6.0 — Ethernet Backhaul Recovery Edition** | Pre-release for diagnosing wireless uplink selection | Built and inspected. Hardware validation pending |
+| [**V5.1**](https://github.com/A-Kucherenko/XT8-NoWAN/releases/tag/v5.1) | Tested on one XT8 with gigabit WAN, DHCP, NAT, internet access, wired AiMesh sync and Wi-Fi clients. | [**Download V5.1 (.w)**](https://github.com/A-Kucherenko/XT8-NoWAN/releases/download/v5.1/XT8-NoWAN-v5.1-RT-AX95Q_puresqubi.w) |
+| [**V6.0**](https://github.com/A-Kucherenko/XT8-NoWAN/releases/tag/v6.0) | For testing wireless AiMesh uplink selection. Adds a conditional DPSTA correction and more detailed WPA and cfgsync logs. Hardware validation pending. | [**Download V6.0 (.w)**](https://github.com/A-Kucherenko/XT8-NoWAN/releases/download/v6.0/XT8-NoWAN-v6.0-RT-AX95Q_puresqubi.w) |
 
-Binary releases are pending licensing review. [Source revisions](TECHNICAL.md#source-provenance) · [Image SHA-256 checksums](SHA256SUMS.txt)
+If V5.1 works over Ethernet, keep it. V6.0 changes how a node selects its wireless uplink during network startup when LAN1 has no link. **Wireless backhaul is unconfirmed on both builds.** A Wi-Fi client connecting to a wired node only tests the client link. Long-term stability remains untested.
 
-**Wireless AiMesh Backhaul remains unconfirmed.** Client Wi-Fi works with a wired uplink on v5.1. Long-term stability is still under evaluation. Choose v5.1 for the tested wired setup.
+Before flashing, verify the [SHA-256 checksum](SHA256SUMS.txt) and read [installation and recovery](INSTALL.md). To build locally, use the [release sources](TECHNICAL.md#source-provenance). The default branch contains older firmware code.
+
+## Original UART failure
+
+The affected XT8 rebooted before the web interface became available. The first sign of the WAN PHY failure was the failed processor check. Selected lines from the boot log are shown below with the source path shortened.
+
+```text
+Verify that the processors are running: Failed
+...
+kernel BUG at .../phy_drv_sf2_serdes.c:204!
+PC is at dsl_runner_ext3_phy_init+0x2f4/0x344
+...
+Kernel panic - not syncing: Fatal exception
+Rebooting in 5 seconds..
+```
+
+The driver timed out waiting for the external PHY to reset and hit [BUG_ON at line 204](https://github.com/A-Kucherenko/XT8-NoWAN/blob/4cd237f3f46506489871c2234ac0cf5040e0b2a6/release/src-rt-5.02axhnd.675x/shared/opensource/drv/phys/phy_drv_sf2_serdes.c#L204). XT8-NoWAN skips the faulty PHY and its SerDes path while keeping the internal switch active. A reboot loop alone does not identify this fault.
 
 ## Connect the cables
 
