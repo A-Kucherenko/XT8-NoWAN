@@ -1,5 +1,7 @@
 ![XT8-NoWAN — Kernel Panic recovery for ASUS ZenWiFi XT8 V1](assets/XT8-NoWAN-social.png)
 
+[![V5.1 downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FA-Kucherenko%2FXT8-NoWAN%2Freleases%2Fassets%2F875873715&query=%24.download_count&label=V5.1%20downloads&color=16877a)](https://github.com/A-Kucherenko/XT8-NoWAN/releases/tag/v5.1) [![V6.0 downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FA-Kucherenko%2FXT8-NoWAN%2Freleases%2Fassets%2F875874213&query=%24.download_count&label=V6.0%20downloads&color=2475b5)](https://github.com/A-Kucherenko/XT8-NoWAN/releases/tag/v6.0)
+
 # ASUS ZenWiFi XT8 V1 — Failed WAN PHY Recovery Firmware
 
 [Українською](README_UK.md) · [Installation and recovery](INSTALL.md) · [Known issues](KNOWN_ISSUES.md)

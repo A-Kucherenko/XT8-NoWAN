@@ -1,5 +1,7 @@
 ![XT8-NoWAN — відновлення ASUS ZenWiFi XT8 V1 після Kernel Panic](assets/XT8-NoWAN-social.png)
 
+[![V5.1 завантажень](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FA-Kucherenko%2FXT8-NoWAN%2Freleases%2Fassets%2F875873715&query=%24.download_count&label=V5.1%20%D0%B7%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B5%D0%BD%D1%8C&color=16877a)](https://github.com/A-Kucherenko/XT8-NoWAN/releases/tag/v5.1) [![V6.0 завантажень](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FA-Kucherenko%2FXT8-NoWAN%2Freleases%2Fassets%2F875874213&query=%24.download_count&label=V6.0%20%D0%B7%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B5%D0%BD%D1%8C&color=2475b5)](https://github.com/A-Kucherenko/XT8-NoWAN/releases/tag/v6.0)
+
 # ASUS ZenWiFi XT8 V1 — відновлення після відмови WAN PHY
 
 [English](README.md) · [Встановлення та відновлення](INSTALL.md) · [Обмеження](KNOWN_ISSUES.md)
