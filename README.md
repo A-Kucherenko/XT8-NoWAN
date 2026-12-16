@@ -6,7 +6,7 @@ XT8-NoWAN restores routing on a ZenWiFi XT8 V1 that panics while initializing it
 
 > **XT8 V1 only.** Verify Board ID `RTAX95Q_2` before flashing. XT8 V2 is unsupported. Other revisions are untested. This unofficial project is independent of ASUS and GNUton.
 
-<p align="center"><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/"><img src="https://dlcdnwebimgs.asus.com/gain/4028456e-e51f-45f1-b467-c8eefb4c837e/w400" width="300" alt="ASUS ZenWiFi AX (XT8)"></a><br><sub>Product image © ASUS</sub></p>
+<p align="center"><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/"><img src="https://dlcdnimgs.asus.com/websites/global/products/lz1oss59xzvantj2/images/overview-zenfiwi1.png" width="300" alt="ASUS ZenWiFi AX (XT8)"></a><br><sub>Product image © ASUS</sub></p>
 
 ## Which firmware should I download?
 

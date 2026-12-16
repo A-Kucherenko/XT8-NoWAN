@@ -6,7 +6,7 @@ XT8-NoWAN відновлює роботу маршрутизатора, який
 
 > **Тільки XT8 V1.** Перед прошиванням перевірте Board ID `RTAX95Q_2`. XT8 V2 не підтримується. Інші ревізії не перевірялися. Це незалежний неофіційний проєкт без підтримки ASUS чи GNUton.
 
-<p align="center"><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/"><img src="https://dlcdnwebimgs.asus.com/gain/4028456e-e51f-45f1-b467-c8eefb4c837e/w400" width="300" alt="ASUS ZenWiFi AX (XT8)"></a><br><sub>Фото пристрою © ASUS</sub></p>
+<p align="center"><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/"><img src="https://dlcdnimgs.asus.com/websites/global/products/lz1oss59xzvantj2/images/overview-zenfiwi1.png" width="300" alt="ASUS ZenWiFi AX (XT8)"></a><br><sub>Фото пристрою © ASUS</sub></p>
 
 ## Яку прошивку завантажити?
 
