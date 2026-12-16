@@ -1,3 +1,5 @@
+![XT8-NoWAN — Kernel Panic recovery for ASUS ZenWiFi XT8 V1](assets/XT8-NoWAN-social.png)
+
 # ASUS ZenWiFi XT8 V1 — Failed WAN PHY Recovery Firmware
 
 [Українською](README_UK.md) · [Installation and recovery](INSTALL.md) · [Known issues](KNOWN_ISSUES.md)
@@ -5,8 +7,6 @@
 XT8-NoWAN restores routing on a ZenWiFi XT8 V1 that panics while initializing its failed 2.5 GbE WAN PHY. It skips that hardware at boot and uses **LAN1 as the 1 GbE WAN or wired AiMesh uplink**. No board repair is required for this workaround.
 
 > **XT8 V1 only.** Verify Board ID `RTAX95Q_2` before flashing. XT8 V2 is unsupported. Other revisions are untested. This unofficial project is independent of ASUS and GNUton.
-
-<p align="center"><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/"><img src="https://dlcdnimgs.asus.com/websites/global/products/lz1oss59xzvantj2/images/overview-zenfiwi1.png" width="300" alt="ASUS ZenWiFi AX (XT8)"></a><br><sub>Product image © ASUS</sub></p>
 
 ## Which firmware should I download?
 
@@ -52,3 +52,5 @@ The firmware keeps all three Wi-Fi radios, restores WAN link reporting and retai
 ## Credits and licensing
 
 Recovery modifications by A-Kucherenko. Based on [GNUton’s Asuswrt-Merlin](https://github.com/gnuton/asuswrt-merlin.ng), [Asuswrt-Merlin](https://github.com/RMerl/asuswrt-merlin.ng) and ASUS source releases. Original authors retain their rights. See [LICENSE](LICENSE), [proprietary component restrictions](README.proprietary) and individual source notices. Proprietary components are restricted to original ASUSTeK hardware.
+
+<sub><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/">Product image © ASUS</a></sub>

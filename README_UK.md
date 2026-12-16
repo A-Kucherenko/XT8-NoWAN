@@ -1,3 +1,5 @@
+![XT8-NoWAN — відновлення ASUS ZenWiFi XT8 V1 після Kernel Panic](assets/XT8-NoWAN-social.png)
+
 # ASUS ZenWiFi XT8 V1 — відновлення після відмови WAN PHY
 
 [English](README.md) · [Встановлення та відновлення](INSTALL.md) · [Обмеження](KNOWN_ISSUES.md)
@@ -5,8 +7,6 @@
 XT8-NoWAN відновлює роботу маршрутизатора, який під час запуску отримує Kernel Panic через несправний PHY порту WAN 2.5G. Прошивка пропускає ініціалізацію пошкодженого вузла й використовує **LAN1 як гігабітний WAN або Ethernet Backhaul**. Це дає змогу користуватися пристроєм без апаратного ремонту.
 
 > **Тільки XT8 V1.** Перед прошиванням перевірте Board ID `RTAX95Q_2`. XT8 V2 не підтримується. Інші ревізії не перевірялися. Це незалежний неофіційний проєкт без підтримки ASUS чи GNUton.
-
-<p align="center"><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/"><img src="https://dlcdnimgs.asus.com/websites/global/products/lz1oss59xzvantj2/images/overview-zenfiwi1.png" width="300" alt="ASUS ZenWiFi AX (XT8)"></a><br><sub>Фото пристрою © ASUS</sub></p>
 
 ## Яку прошивку завантажити?
 
@@ -50,3 +50,5 @@ Rebooting in 5 seconds..
 [Технічний опис](TECHNICAL.md) · [Історія](CHANGELOG.md) · [Оригінальний README](README.upstream.md)
 
 Модифікації відновлення — A-Kucherenko. Основа — Asuswrt-Merlin GNUton, Asuswrt-Merlin та вихідні коди ASUS. Авторські права зберігаються за відповідними авторами. Власницькі компоненти дозволено використовувати лише на оригінальних пристроях ASUSTeK. [Ліцензії](LICENSE) · [Обмеження](README.proprietary)
+
+<sub><a href="https://www.asus.com/networking-iot-servers/whole-home-mesh-systems/asus-zenwifi/asus-zenwifi-ax-xt8/">Фото пристрою © ASUS</a></sub>
