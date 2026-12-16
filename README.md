@@ -10,6 +10,8 @@ XT8-NoWAN restores routing on a ZenWiFi XT8 V1 that panics while initializing it
 
 > **XT8 V1 only.** Verify Board ID `RTAX95Q_2` before flashing. XT8 V2 is unsupported. Other revisions are untested. This unofficial project is independent of ASUS and GNUton.
 
+[**XT8-NoWAN FAQ in Q&A**](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/5). Learn how to check whether your XT8 revision is supported, flash firmware through the web interface and recover the device in Rescue Mode. The FAQ also covers wired AiMesh setup and what we know about Wi-Fi backhaul.
+
 ## Which firmware should I download?
 
 **Choose V5.1 for routing or wired AiMesh.** Both versions are pre-releases. Click a version for release notes or download the image directly.
