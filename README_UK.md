@@ -33,6 +33,8 @@ XT8-NoWAN відновлює роботу маршрутизатора, який
 
 [Поділіться результатами на форумі](https://github.com/A-Kucherenko/XT8-NoWAN/discussions). Якщо XT8 знову працює, розкажіть про це в [Success Stories](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/success-stories). Вкажіть версію прошивки, початкові симптоми та що вдалося перевірити. Якщо використовуєте AiMesh, уточніть, як вузол підключено до головного маршрутизатора — кабелем чи через Wi-Fi.
 
+[Долучайтеся до обговорення XT8-NoWAN у General](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/7). Поділіться досвідом відновлення й щоденного використання ASUS ZenWiFi XT8. Що допомогло вам під час налаштування та як працює маршрутизатор зараз?
+
 Якщо XT8 досі перезавантажується, зверніться до [Hardware Diagnostics](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/hardware-diagnostics). Про помилки прошивки повідомляйте в [Issues](https://github.com/A-Kucherenko/XT8-NoWAN/issues). Перед публікацією вилучіть із журналів MAC-адреси, назви мереж, IP-адреси, паролі та ключі AiMesh.
 
 [**Як розвивати XT8-NoWAN далі?**](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/6) Запропонуйте в Ideas, як покращити прошивку або спростити відновлення. Якщо вас цікавить підтримка іншої ревізії XT8, вкажіть її та опишіть симптоми. Поточні збірки призначені лише для XT8 V1 із Board ID `RTAX95Q_2`.

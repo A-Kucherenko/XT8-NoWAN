@@ -33,6 +33,8 @@ Before flashing, verify the [SHA-256 checksum](SHA256SUMS.txt) and read [install
 
 [Share your results in Discussions](https://github.com/A-Kucherenko/XT8-NoWAN/discussions). If your XT8 is back online, post in [Success Stories](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/success-stories). Include your firmware version, the original symptoms and what you tested. If you use AiMesh, tell us whether the node connects to the main router over Ethernet or Wi-Fi.
 
+[Join the XT8-NoWAN conversation in General](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/7). Share your experience recovering your ASUS ZenWiFi XT8 and using it day to day. What helped you during setup, and how is your router working now?
+
 Still stuck in a boot loop? Ask in [Hardware Diagnostics](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/hardware-diagnostics). Report firmware bugs in [Issues](https://github.com/A-Kucherenko/XT8-NoWAN/issues). Remove MAC addresses, network names, IP addresses, passwords and AiMesh keys from logs before posting.
 
 [**What should we improve in XT8-NoWAN?**](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/6) Share your ideas for firmware improvements or simpler recovery in Ideas. To request support for another XT8 revision, tell us which revision you have and describe the symptoms. Current builds are only for XT8 V1 with Board ID `RTAX95Q_2`.
