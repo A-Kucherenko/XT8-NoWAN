@@ -47,6 +47,8 @@ Kernel panic - not syncing: Fatal exception
 Rebooting in 5 seconds..
 ```
 
+[Діагностика WAN PHY через UART у Hardware Diagnostics](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/4). Запишіть у PuTTY один цикл завантаження від увімкнення до перезавантаження. Перевірте, чи після невдалої перевірки запуску процесорів у тому самому журналі з’являються `kernel BUG` у `phy_drv_sf2_serdes.c` і назва функції `dsl_runner_ext3_phy_init`.
+
 Драйвер не дочекався завершення скидання зовнішнього PHY, і спрацювала [перевірка BUG_ON у рядку 204](https://github.com/A-Kucherenko/XT8-NoWAN/blob/4cd237f3f46506489871c2234ac0cf5040e0b2a6/release/src-rt-5.02axhnd.675x/shared/opensource/drv/phys/phy_drv_sf2_serdes.c#L204). XT8-NoWAN пропускає ініціалізацію несправного PHY та його SerDes, зберігаючи роботу внутрішнього комутатора. Саме по собі циклічне перезавантаження ще не підтверджує цю несправність.
 
 ## Підключення кабелів
