@@ -23,6 +23,12 @@ If V5.1 works over Ethernet, keep it. V6.0 changes how a node selects its wirele
 
 Before flashing, verify the [SHA-256 checksum](SHA256SUMS.txt) and read [installation and recovery](INSTALL.md). To build locally, use the [release sources](TECHNICAL.md#source-provenance). The default branch contains older firmware code.
 
+## How did your XT8 recovery go?
+
+[Share your results in Discussions](https://github.com/A-Kucherenko/XT8-NoWAN/discussions). If your XT8 is back online, post in [Success Stories](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/success-stories). Include your firmware version, the original symptoms and what you tested. If you use AiMesh, tell us whether the node connects to the main router over Ethernet or Wi-Fi.
+
+Still stuck in a boot loop? Ask in [Hardware Diagnostics](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/hardware-diagnostics). Report firmware bugs in [Issues](https://github.com/A-Kucherenko/XT8-NoWAN/issues). Remove MAC addresses, network names, IP addresses, passwords and AiMesh keys from logs before posting.
+
 ## Original UART failure
 
 The affected XT8 rebooted before the web interface became available. The first sign of the WAN PHY failure was the failed processor check. Selected lines from the boot log are shown below with the source path shortened.
