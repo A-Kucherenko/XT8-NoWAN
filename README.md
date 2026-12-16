@@ -21,6 +21,8 @@ XT8-NoWAN restores routing on a ZenWiFi XT8 V1 that panics while initializing it
 
 If V5.1 works over Ethernet, keep it. V6.0 changes how a node selects its wireless uplink during network startup when LAN1 has no link. **Wireless backhaul is unconfirmed on both builds.** A Wi-Fi client connecting to a wired node only tests the client link. Long-term stability remains untested.
 
+Have a spare XT8 V1? [Help test Wi-Fi Backhaul on V6.0](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/3). The pinned Firmware Testing post covers startup without a cable and switching from Ethernet to Wi-Fi. Use the report template to share your results, even if the node failed to connect.
+
 Before flashing, verify the [SHA-256 checksum](SHA256SUMS.txt) and read [installation and recovery](INSTALL.md). To build locally, use the [release sources](TECHNICAL.md#source-provenance). The default branch contains older firmware code.
 
 ## How did your XT8 recovery go?
