@@ -25,6 +25,8 @@ XT8-NoWAN відновлює роботу маршрутизатора, який
 
 ## Як пройшло відновлення вашого XT8?
 
+[Як вдалося відновити XT8 V1 із прошивкою V5.1](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/2) — перша історія в Success Stories. На цьому пристрої припинилися циклічні перезавантаження, LAN1 запрацював як гігабітний WAN, а вузол AiMesh синхронізувався через Ethernet. Під час одного тесту клієнт Wi-Fi отримав **330 Мбіт/с на завантаження та 516 Мбіт/с на віддачу**.
+
 [Поділіться результатами на форумі](https://github.com/A-Kucherenko/XT8-NoWAN/discussions). Якщо XT8 знову працює, розкажіть про це в [Success Stories](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/success-stories). Вкажіть версію прошивки, початкові симптоми та що вдалося перевірити. Якщо використовуєте AiMesh, уточніть, як вузол підключено до головного маршрутизатора — кабелем чи через Wi-Fi.
 
 Якщо XT8 досі перезавантажується, зверніться до [Hardware Diagnostics](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/hardware-diagnostics). Про помилки прошивки повідомляйте в [Issues](https://github.com/A-Kucherenko/XT8-NoWAN/issues). Перед публікацією вилучіть із журналів MAC-адреси, назви мереж, IP-адреси, паролі та ключі AiMesh.

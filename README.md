@@ -25,6 +25,8 @@ Before flashing, verify the [SHA-256 checksum](SHA256SUMS.txt) and read [install
 
 ## How did your XT8 recovery go?
 
+[How V5.1 brought an XT8 V1 back online](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/2) is our first post in Success Stories. On this unit, the boot loop stopped, LAN1 worked as a gigabit WAN port and the AiMesh node synchronized over Ethernet. With that wired backhaul, a Wi-Fi client reached **330 Mbit/s down and 516 Mbit/s up** in one test.
+
 [Share your results in Discussions](https://github.com/A-Kucherenko/XT8-NoWAN/discussions). If your XT8 is back online, post in [Success Stories](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/success-stories). Include your firmware version, the original symptoms and what you tested. If you use AiMesh, tell us whether the node connects to the main router over Ethernet or Wi-Fi.
 
 Still stuck in a boot loop? Ask in [Hardware Diagnostics](https://github.com/A-Kucherenko/XT8-NoWAN/discussions/categories/hardware-diagnostics). Report firmware bugs in [Issues](https://github.com/A-Kucherenko/XT8-NoWAN/issues). Remove MAC addresses, network names, IP addresses, passwords and AiMesh keys from logs before posting.
