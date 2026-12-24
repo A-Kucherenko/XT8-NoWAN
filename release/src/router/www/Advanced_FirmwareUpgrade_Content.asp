@@ -126,6 +126,8 @@ var webs_state_error = '<% nvram_get("webs_state_error"); %>';
 var webs_state_info = '<% nvram_get("webs_state_info"); %>';
 var webs_state_REQinfo = '<% nvram_get("webs_state_REQinfo"); %>';
 var webs_state_flag = '<% nvram_get("webs_state_flag"); %>';
+// Display-only identity set in the XT8-NoWAN model initialization.
+var xt8_nowan_build = '<% nvram_get("xt8_nowan_build"); %>' == "1";
 
 var confirm_show = '<% get_parameter("confirm_show"); %>';
 var nt_flag = '<% get_parameter("flag"); %>';
@@ -295,6 +297,7 @@ function load_time_min(){
 	}
 }
 function save_update_enable(flag){
+	if (xt8_nowan_notice()) return;
 	var hour_tmp="02";
 	var min_tmp="00";
 	
@@ -318,10 +321,18 @@ function save_update_enable(flag){
 	}
 }
 function change_beta_path(flag){
+	if (xt8_nowan_notice()) return;
 	
 	document.firmware_form.webs_update_beta.value = (document.form.check_beta.checked)? 1:0;
 	document.firmware_form.webs_update_ts.value = "";
 	document.firmware_form.submit();
+}
+
+function xt8_nowan_notice(){
+	if (!xt8_nowan_build) return false;
+	$("#xt8_nowan_notice").show();
+	$("#update_div, #linkpage_div, #auto_upgrade_setting, #fwcheck_tr, #check_beta_div, #amas_update, .label-fw_revert, .label-fw_rbk, .aimesh_fw_rbk").hide();
+	return true;
 }
 
 function initial(){
@@ -675,6 +686,7 @@ function initial(){
 		$("#modem_fw_upgrade").css("display", "");
 	}
 
+	xt8_nowan_notice();
 }
 
 var dead = 0;
@@ -754,6 +766,7 @@ function detect_firmware(flag){
 }
 
 function do_show_confirm(flag){
+	if (xt8_nowan_notice()) return;
 
 					if(flag==1 || flag==2){
 						document.getElementById('update_scan').style.display="none";
@@ -795,6 +808,7 @@ function do_show_confirm(flag){
 }
 
 function cfgsync_firmware_check(){
+	if (xt8_nowan_notice()) return;
 	$.ajax({
 			url: '/apply.cgi?action_mode=firmware_check',
 			dataType: 'script',
@@ -809,6 +823,7 @@ function cfgsync_firmware_check(){
 }
 
 function cfgsync_firmware_upgrade(){
+	if (xt8_nowan_notice()) return;
 	$.ajax({
 			url: '/apply.cgi?action_mode=firmware_upgrade',
 			dataType: 'script',
@@ -823,6 +838,7 @@ function cfgsync_firmware_upgrade(){
 }
 
 function detect_update(){
+	if (xt8_nowan_notice()) return;
 	var download_info = 0;
 	if(sw_mode != "1" || (link_status == "2" && link_auxstatus == "0") || (link_status == "2" && link_auxstatus == "2")){
 		
@@ -1856,6 +1872,7 @@ function check_AiMesh_fw_version(_fw) {
 }
 
 function toggle_fw_check(state) {
+	if (xt8_nowan_notice()) return;
 	httpApi.nvramSet({
 			"firmware_check_enable" : state,
 			"action_mode": "apply"});
@@ -2114,6 +2131,13 @@ function toggle_fw_check(state) {
 						<span id="update_states"></span>
 						<img id="update_scan" style="display:none;" src="images/InternetScan.gif" />
 					</div>
+				</td>
+			</tr>
+			<tr id="xt8_nowan_notice" style="display:none;">
+				<th>XT8-NoWAN</th>
+				<td>Online firmware updates are disabled. This does not mean that the firmware is up to date.
+					Install only a compatible XT8-NoWAN image manually.
+					<a href="https://github.com/A-Kucherenko/XT8-NoWAN/releases" target="_blank" rel="noopener noreferrer">Check XT8-NoWAN releases</a>.
 				</td>
 			</tr>
 			<tr id="manually_upgrade_tr">

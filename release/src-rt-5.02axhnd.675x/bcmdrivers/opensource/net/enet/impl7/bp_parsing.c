@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-10: assign LAN1 to eth0 and retain LAN2 and LAN3 names. */
 /*
    Copyright (c) 2015 Broadcom Corporation
    All Rights Reserved
@@ -341,6 +342,16 @@ static int __init bp_parse_port(enetx_port_t *sw, const ETHERNET_MAC_INFO *emac_
         .is_epon_ae = is_detect && port == 8,
         .is_wan = port_flags & PORT_FLAG_WAN_ONLY,
     };
+
+#if defined(CONFIG_BCM947622)
+    if (unit == SWITCH_UNIT_EXTERNAL && port < 3) {
+        char board_id[20];
+        static char * const names[] = { "eth0", "eth2", "eth3" };
+
+        if (BpGetBoardId(board_id) == BP_SUCCESS && !strcmp(board_id, "RTAX95Q_2"))
+            dev_name = names[port];
+    }
+#endif
 
     oam_idx = oam_idx; /* Satisfy compiler warning */
 

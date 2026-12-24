@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-13: reconcile STA selection after DPSTA setup. */
 /*
 
 	Copyright 2005, Broadcom Corporation
@@ -839,6 +840,30 @@ dpsta_ioctl(char *name, void *buf, int len)
 	/* cleanup */
 	close(s);
 	return ret;
+}
+
+static void bring_up_dpsta(dpsta_enable_info_t *info)
+{
+	int configured = dpsta_ioctl("dpsta", info, sizeof(*info));
+	int up = ifconfig("dpsta", IFUP | IFF_ALLMULTI, NULL, NULL);
+
+#if defined(RTAX95Q) && defined(RTCONFIG_AMAS)
+	/* Recheck init_nvram's STA selection after DPSTA is ready. */
+	if (!configured && !up && nvram_get_int("re_mode") == 1 &&
+	    dpsta_mode() && nvram_match("sta_phy_ifnames", "eth4 eth5 eth6") &&
+	    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+		char carrier[8];
+
+		if (f_read_string("/sys/class/net/eth0/carrier", carrier, sizeof(carrier)) > 0 &&
+		    carrier[0] == '0') {
+			nvram_set("sta_phy_ifnames", "dpsta");
+			logmessage("xt8-v6", "DPSTA ready: sta_phy_ifnames eth4 eth5 eth6 -> dpsta");
+		}
+	}
+#else
+	(void)configured;
+	(void)up;
+#endif
 }
 #endif
 
@@ -2379,10 +2404,7 @@ gmac3_no_swbr:
 			strcpy((char *)info.upstream_if[di], name);
 			di++;
 		}
-		dpsta_ioctl("dpsta", &info, sizeof(dpsta_enable_info_t));
-
-		/* Bring up dpsta interface */
-		ifconfig("dpsta", IFUP | IFF_ALLMULTI, NULL, NULL);
+		bring_up_dpsta(&info);
 	}
 #endif
 
@@ -5457,10 +5479,7 @@ gmac3_no_swbr:
 			strcpy((char *)info.upstream_if[di], name);
 			di++;
 		}
-		dpsta_ioctl("dpsta", &info, sizeof(dpsta_enable_info_t));
-
-		/* Bring up dpsta interface */
-		ifconfig("dpsta", IFUP | IFF_ALLMULTI, NULL, NULL);
+		bring_up_dpsta(&info);
 	}
 #endif
 

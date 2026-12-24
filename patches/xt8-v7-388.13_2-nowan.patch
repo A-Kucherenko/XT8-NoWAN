@@ -1,0 +1,1209 @@
+From bb044594a2fccad62011de3f653e3a92bd6da8c1 Mon Sep 17 00:00:00 2001
+From: XT8-NoWAN patch review <patch-review@localhost>
+Date: Thu, 24 Dec 2026 13:11:09 +0200
+Subject: [PATCH] XT8-NoWAN V7: port recovery and update guards onto GNUton
+ 388.13_2 beta1
+
+Three-way port of v6.1 changes; upstream KSK-2024 already present. Keep upstream theme checks, allow manual RT-AX95Q-only CI dispatch, verify artifact and source commit. Preserve v6 hardware behavior; physical validation pending.
+---
+ .github/workflows/github-actions.yml          | 327 ++----------------
+ .../opensource/net/enet/impl7/bp_parsing.c    |  11 +
+ .../opensource/net/enet/impl7/enet.c          |  90 +++++
+ .../boardparms/bcm963xx/boardparms_47622.c    |   7 +-
+ release/src/router/httpd/web.c                |  14 +-
+ release/src/router/rc/Makefile                |   4 +
+ release/src/router/rc/init.c                  |  42 ++-
+ release/src/router/rc/lan.c                   |  35 +-
+ release/src/router/rc/services.c              |  27 ++
+ release/src/router/rc/watchdog.c              |   9 +
+ release/src/router/rc/xt8-aimesh-trace        |  82 +++++
+ release/src/router/rom/Makefile               |   6 +
+ .../rom/webs_scripts/merlin_webs_update.sh    |  17 +-
+ .../router/shared/sysdeps/broadcom/broadcom.c |  29 ++
+ .../www/Advanced_FirmwareUpgrade_Content.asp  |  24 ++
+ 15 files changed, 401 insertions(+), 323 deletions(-)
+ create mode 100755 release/src/router/rc/xt8-aimesh-trace
+
+diff --git a/.github/workflows/github-actions.yml b/.github/workflows/github-actions.yml
+index 41de8c22c4754116abfd9f6712c82c770a65d80b..b998ce0bb16992bffdbb886a35e26ee4430ede79 100644
+--- a/.github/workflows/github-actions.yml
++++ b/.github/workflows/github-actions.yml
+@@ -1,75 +1,36 @@
+ name: Images 
+ run-name: "Building images 🚀"
++# XT8-NoWAN V7: explicit, single-model test build; never publish/update feeds automatically.
+ on:
+-  push:
+-    # Only master and tags need a push build.  Feature branches are built
+-    # through their pull request, so pushing a branch that also has an open
+-    # PR does not start the same build twice.
+-    # Path filters are not evaluated for tag pushes, so tags still build.
+-    branches:
+-      - master
+-    tags:
+-      - '**'
+-    paths-ignore:
+-      - 'updates/**'
+-      - '**/*.md'
+-  pull_request:
+   workflow_dispatch:
+-    inputs:
+-      model:
+-        description: "Model id to build (e.g. rt-ax92u). Leave empty to build all models."
+-        required: false
+-        default: ""
+-        type: string
+ 
+ permissions:
+   contents: read
+ 
+ concurrency:
+-  # Key on the branch name so a pull_request run supersedes the push run of
+-  # the same branch (github.head_ref is only set for pull_request events).
+-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
++  group: ${{ github.workflow }}-${{ github.ref_name }}
++  cancel-in-progress: false
+ 
+ jobs:
+-    # Dependency-free theme gate: no Docker container, no toolchain, no pip.
+-    # Runs on pull requests and branch pushes that change non-ignored paths,
+-    # but not on tag pushes (a tag has already passed the PR gate and the
+-    # build jobs are the release path).  The workflow's paths-ignore skips
+-    # updates/** and **/*.md for branch pushes.
++    # Retain upstream theme checks on the custom source.
+     theme-checks:
+       name: Theme checks
+       runs-on: ubuntu-24.04
+-      if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
+       steps:
+         - uses: actions/checkout@v7
+         - name: Run static, matrix, contract and docs checks
+           run: bash tests/webui-theme/run.sh --only static,matrix,contract,docs
+-    # Real ASP pages and the light contrast fixtures in GitHub's preinstalled
+-    # Chrome. PR-only so tag builds and release runs never depend on browser
+-    # availability.
+-    theme-preview:
+-      name: Theme preview
+-      runs-on: ubuntu-24.04
+-      if: github.event_name == 'pull_request'
+-      steps:
+-        - uses: actions/checkout@v7
+-        - name: Render the real pages and light fixtures in headless Chrome
+-          run: bash tests/webui-theme/run.sh --only visual --only preview
+-
+     prepare-job:
+       name: Prepare matrix
+       runs-on: ubuntu-24.04
+       outputs:
+         matrix: ${{ steps.matrix.outputs.matrix }}
+       steps:
+-        # Matrix cannot be used in a job-level "if", so filter the entries
+-        # here. An empty input builds everything; model=<id> selects only the
+-        # matching entry (for example rt-ax92u).
++        # Fixed RT-AX95Q-only matrix selection for NoWAN.
+         - name: Select matrix entries
+           id: matrix
+           env:
+-            REQUESTED_MODEL: ${{ inputs.model }}
++            REQUESTED_MODEL: rt-ax95q
+           run: |
+             set -euo pipefail
+             entries=(
+@@ -118,7 +79,7 @@ jobs:
+             echo "${matrix}"
+     build-job:
+       name: Build
+-      needs: prepare-job
++      needs: [prepare-job, theme-checks]
+       runs-on: ubuntu-24.04
+       if: needs.prepare-job.outputs.matrix != ''
+       strategy:
+@@ -132,8 +93,9 @@ jobs:
+           SDK: ${{ matrix.cfg.sdk }}
+           UI: ${{ matrix.cfg.ui }}
+           SKIP_BUILD: ${{ matrix.cfg.skip }}
+-          GIT_REPO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.clone_url || format('{0}/{1}.git', github.server_url, github.repository) }}
+-          GIT_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
++          GIT_REPO: ${{ format('{0}/{1}.git', github.server_url, github.repository) }}
++          GIT_REF: ${{ github.ref_name }}
++          GIT_SHA: ${{ github.sha }}
+           PROJECT_DIR: "/project/repo"
+           ARTIFACTS_DIR: "/project/artifacts/${{ matrix.cfg.model }}-${{ matrix.cfg.ui }}"
+           CHANGELOG_FILE: "/tmp/CHANGELOG"
+@@ -151,18 +113,6 @@ jobs:
+           # The AsusWrt build system refuses to run as root.
+           shell: gosu docker bash --noprofile --norc -e -o pipefail {0}
+       steps:
+-        - name: Reject non-3004 tags
+-          # This repository only ships the 3004 firmware line. A tag from the
+-          # 3006 line must never start a build (and therefore a release) here.
+-          if: startsWith(github.ref, 'refs/tags/')
+-          shell: bash --noprofile --norc -e -o pipefail {0}
+-          run: |
+-            TAG="${GITHUB_REF#refs/tags/}"
+-            if [[ "${TAG}" != 3004.* ]]; then
+-              echo "::error::Refusing to build tag '${TAG}': only 3004.* tags are allowed in this repository."
+-              exit 1
+-            fi
+-            echo "Tag ${TAG} belongs to the 3004 line. Continuing."
+         - name: Run debug commands - post
+           run: |
+             cd /
+@@ -182,28 +132,14 @@ jobs:
+             echo "Fetching ${GIT_REF} from ${GIT_REPO}"
+             rm -rf "${PROJECT_DIR}"
+             if git clone --depth 1 --branch "${GIT_REF}" "${GIT_REPO}" "${PROJECT_DIR}"; then
+-                echo "Code fetched successfully."
++                test "$(git -C "${PROJECT_DIR}" rev-parse HEAD)" = "${GIT_SHA}" || { echo "::error::Branch head changed after dispatch"; exit 1; }
++                echo "Code fetched successfully at ${GIT_SHA}."
+             else
+                 echo "Failed to fetch code. Check the repository and settings."
+                 exit 1
+             fi
+ 
+             ls /home/docker
+-        - name: "Set version"
+-          if: matrix.cfg.skip == false
+-          run: |
+-            cd ${PROJECT_DIR}
+-            export CIRCLE_TAG="${GITHUB_REF#refs/*/}"
+-            if [[ $GITHUB_REF_TYPE == "branch" || $GITHUB_REF_TYPE == "" ]]; then
+-              echo "Nothing to do. Not a release. Branch detected: ${CIRCLE_TAG}"
+-            else
+-                TAG=$(echo ${CIRCLE_TAG} | sed 's/^[^.]*\.//')
+-                MAJOR_VER=$(echo "${TAG}" | sed -E 's/([0-9.]*)[_-]?(.*)/\1/')
+-                MINOR_VER=$(echo "${TAG}" | sed -E 's/([0-9.]*)[_-]?(.*)/\2/')
+-                sed -i "s/SERIALNO=.*/SERIALNO=${MAJOR_VER}/g" release/src-rt/version.conf
+-                sed -i "s/EXTENDNO=.*/EXTENDNO=${MINOR_VER}/g" release/src-rt/version.conf
+-                echo "Release detected. Updating version.conf with MAJOR_VER=${MAJOR_VER} and MINOR_VER=${MINOR_VER}"
+-            fi
+         - name: Generate changelog
+           if: matrix.cfg.skip == false && matrix.cfg.ui == 'default'
+           run: |
+@@ -278,234 +214,23 @@ jobs:
+             if [ -e "${CHANGELOG_FILE}" ]; then
+               cp "${CHANGELOG_FILE}" "${ARTIFACTS_DIR}"
+             fi
+-        - name: "Archive artifacts"
++        - name: Verify RT-AX95Q image and record SHA-256
+           if: matrix.cfg.skip == false
+-          uses: actions/upload-artifact@v7
+-          with:
+-            name: release-${{ matrix.cfg.model }}-${{ matrix.cfg.ui }}
+-            path: "/project/artifacts/${{ matrix.cfg.model }}-${{ matrix.cfg.ui }}"
+-    release-job:
+-      name: Publish
+-      needs: [prepare-job, build-job]
+-      runs-on: ubuntu-24.04
+-      if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+-      permissions:
+-        contents: write
+-      steps:
+-        - name: Download packages
+-          uses: actions/download-artifact@v8
+-        - name: Get release version
+           run: |
+-            echo "version=${GITHUB_REF#refs/*/}" >> "${GITHUB_ENV}"
+-            echo "prerelease=$( [[ "${GITHUB_REF#refs/*/}" == *alpha* || "${GITHUB_REF#refs/*/}" == *beta* ]] && echo True || echo False )" >> "${GITHUB_ENV}"
+-        - name: Generate release metadata
+-          env:
+-            MATRIX: ${{ needs.prepare-job.outputs.matrix }}
+-          run: |
+-            set -euo pipefail
+-
+-            version="${GITHUB_REF#refs/*/}"
+-            branch="${version%%.*}"
+-            repository="${GITHUB_REPOSITORY}"
+-            manifest="firmware-meta/firmware-release.json"
+-            sha256sums="firmware-meta/SHA256SUMS"
+-            images_tmp="$(mktemp)"
+-            seen_tmp="$(mktemp)"
+-            : > "${images_tmp}"
+-
+-            mkdir -p firmware-meta
+-            : > "${sha256sums}.tmp"
+-
+-            # The prepare job is the single source of truth for the model ->
+-            # packaging name and theme mapping. Skip entries that did not run.
+-            mapfile -t entries < <(jq -c '.include[].cfg | select(.skip != true)' <<< "${MATRIX}")
+-            if [ "${#entries[@]}" -eq 0 ]; then
+-              echo "::error::Matrix is empty; cannot build release metadata."
++            shopt -s nullglob
++            images=("${ARTIFACTS_DIR}"/RT-AX95Q*.w)
++            if [ "${#images[@]}" -ne 1 ] || [ ! -s "${images[0]}" ]; then
++              echo "::error::Expected exactly one nonempty RT-AX95Q .w image"
+               exit 1
+             fi
+-
+-            for cfg in "${entries[@]}"; do
+-              model="$(jq -r '.model' <<< "${cfg}")"
+-              asset="$(jq -r '.asset' <<< "${cfg}")"
+-              ui="$(jq -r '.ui' <<< "${cfg}")"
+-              dir="release-${model}-${ui}"
+-
+-              if [ ! -d "${dir}" ]; then
+-                echo "::error::Missing downloaded artifact directory '${dir}' for ${asset} (${ui})."
+-                exit 1
+-              fi
+-
+-              if grep -Fxq "${asset}|${ui}" "${seen_tmp}"; then
+-                echo "::error::Duplicate model+variant in matrix: ${asset} (${ui})."
+-                exit 1
+-              fi
+-              echo "${asset}|${ui}" >> "${seen_tmp}"
+-
+-              row_count=0
+-              while IFS= read -r -d '' file; do
+-                row_count=$((row_count + 1))
+-                base="$(basename "${file}")"
+-                size="$(stat -c '%s' "${file}")"
+-                md5="$(md5sum "${file}" | awk '{print $1}')"
+-                sha256="$(sha256sum "${file}" | awk '{print $1}')"
+-
+-                if [ ! -f "${file}.md5" ]; then
+-                  echo "::error::Missing checksum file '${file}.md5' for ${base}."
+-                  exit 1
+-                fi
+-                published_md5="$(awk 'NR == 1 {print $1}' "${file}.md5")"
+-                if [ "${published_md5}" != "${md5}" ]; then
+-                  echo "::error::MD5 mismatch for ${base}: .md5 has '${published_md5}', computed '${md5}'."
+-                  exit 1
+-                fi
+-
+-                jq -cn \
+-                  --arg model "${asset}" \
+-                  --arg variant "${ui}" \
+-                  --arg file "${base}" \
+-                  --argjson size "${size}" \
+-                  --arg md5 "${md5}" \
+-                  --arg sha256 "${sha256}" \
+-                  '{model: $model, variant: $variant, file: $file, size: $size, md5: $md5, sha256: $sha256}' \
+-                  >> "${images_tmp}"
+-                echo "${sha256}  ${base}" >> "${sha256sums}.tmp"
+-              done < <(find "${dir}" -maxdepth 1 -type f \
+-                \( -name '*.pkgtb' -o -name '*.w' -o -name '*.trx' -o -name '*.bin' -o -name '*.img' -o -name '*.chk' \) \
+-                -print0 | sort -z)
+-
+-              if [ "${row_count}" -eq 0 ]; then
+-                echo "::error::No firmware images found in '${dir}' for ${asset} (${ui})."
+-                exit 1
+-              fi
+-            done
+-
+-            image_count="$(wc -l < "${images_tmp}")"
+-            if [ "${image_count}" -eq 0 ]; then
+-              echo "::error::No firmware images found in the downloaded artifacts."
+-              exit 1
+-            fi
+-
+-            jq -s \
+-              --arg repository "${repository}" \
+-              --arg tag "${version}" \
+-              --arg branch "${branch}" \
+-              '{schemaVersion: 1, repository: $repository, tag: $tag, branch: $branch, images: .}' \
+-              "${images_tmp}" > "${manifest}"
+-
+-            duplicate="$(jq -r '.images[] | "\(.model)|\(.variant)"' "${manifest}" | sort | uniq -d)"
+-            if [ -n "${duplicate}" ]; then
+-              echo "::error::Duplicate model+variant in manifest: ${duplicate}"
+-              exit 1
+-            fi
+-
+-            LC_ALL=C sort -k2 -o "${sha256sums}" "${sha256sums}.tmp"
+-            rm -f "${sha256sums}.tmp"
+-
+-            echo "Generated ${manifest} with ${image_count} image(s)."
+-            cat "${manifest}"
+-            echo "Generated ${sha256sums}:"
+-            cat "${sha256sums}"
+-        - name: Upload release metadata
++            cd "${ARTIFACTS_DIR}"
++            image="$(basename "${images[0]}")"
++            md5sum -c "${image}.md5"
++            sha256sum "${image}" > SHA256SUMS.txt
++            printf "%s\n" "${GIT_SHA}" > SOURCE_COMMIT.txt
++        - name: "Archive artifacts"
++          if: matrix.cfg.skip == false
+           uses: actions/upload-artifact@v7
+           with:
+-            name: release-metadata
+-            path: firmware-meta/
+-        - name: Publish archives and packages
+-          uses: softprops/action-gh-release@v3
+-          with:
+-            tag_name: ${{ env.version }}
+-            body_path: ${{ github.workspace }}/release-dsl-ax82u-default/CHANGELOG
+-            draft: true
+-            prerelease: ${{ env.prerelease }}
+-            files: |
+-              release*/*
+-              firmware-meta/*
+-          env:
+-            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+-    
+-    
+-    manifest-job:
+-      name: Publish Manifest
+-      needs: [build-job, release-job]
+-      runs-on: ubuntu-24.04
+-      if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !contains(github.ref, 'alpha') && !contains(github.ref, 'beta')
+-      permissions:
+-        contents: write
+-      steps:
+-        - uses: actions/checkout@v7
+-          with:
+-            ref: ${{ github.event.repository.default_branch }}
+-        - name: Setup git config
+-          run: |
+-            # setup the username and email. I tend to use 'GitHub Actions Bot' with no email by default
+-            git config --global user.email "bot@gnuton.org"
+-            git config --global user.name "Circle CI BOT"
+-            git config --global push.default simple
+-        - name: Download packages
+-          uses: actions/download-artifact@v8
+-        - name: "Publish Manifest"
+-          env:
+-            UPDATE_DIR: "updates"
+-            DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+-          run: |
+-            set -euo pipefail
+-
+-            export CIRCLE_TAG="${GITHUB_REF#refs/*/}"
+-            MAJOR_VER=$(echo "${CIRCLE_TAG}" | sed -E 's/([0-9.]*)[_-]?(.*)/\1/')
+-            MINOR_VER=$(echo "${CIRCLE_TAG}" | sed -E 's/([0-9.]*)[_-]?(.*)/\2/')
+-            RELEASE_NOTE_FILE=$(echo "${MAJOR_VER}_${MINOR_VER}_note.txt" | sed "s/\./_/")
+-
+-            mkdir -p "${UPDATE_DIR}"
+-            MANIFEST="${UPDATE_DIR}/manifest2.txt"
+-            TMP_MANIFEST="$(mktemp)"
+-
+-            echo "Generating ${MANIFEST} from downloaded default artifacts..."
+-            # Rewrite the line for every model that produced an artifact in
+-            # this release, and preserve the latest line for models that did
+-            # not. This keeps repeated runs idempotent and never advertises a
+-            # model for which this release has no image.
+-            for entry in \
+-              "dsl-ax82u:DSL-AX82U" \
+-              "rt-ax82u:RT-AX82U" \
+-              "rt-ax82u_v2:RT-AX82U_V2" \
+-              "rt-ax92u:RT-AX92U" \
+-              "rt-ax5400:RT-AX5400" \
+-              "tuf-ax5400:TUF-AX5400" \
+-              "tuf-ax3000:TUF-AX3000" \
+-              "tuf-ax3000_v2:TUF-AX3000_V2" \
+-              "rt-ax95q:RT-AX95Q" \
+-              "rt-axe95q:RT-AXE95Q" \
+-              "rt-ax58u_v2:RT-AX58U_V2"
+-            do
+-              model="${entry%%:*}"
+-              name="${entry#*:}"
+-              if [ -d "release-${model}-default" ]; then
+-                echo "${name}#FW${MAJOR_VER}#EXT${MINOR_VER}" >> "${TMP_MANIFEST}"
+-              elif [ -f "${MANIFEST}" ]; then
+-                grep -m1 "^${name}#" "${MANIFEST}" >> "${TMP_MANIFEST}" || true
+-              fi
+-            done
+-            mv "${TMP_MANIFEST}" "${MANIFEST}"
+-            cat "${MANIFEST}"
+-
+-            CHANGELOG_FILE="release-dsl-ax82u-default/CHANGELOG"
+-            if [ ! -f "${CHANGELOG_FILE}" ]; then
+-              CHANGELOG_FILE="$(find . -maxdepth 2 -type f -name CHANGELOG -print -quit)"
+-            fi
+-            if [ -z "${CHANGELOG_FILE}" ] || [ ! -f "${CHANGELOG_FILE}" ]; then
+-              echo "::error::No CHANGELOG artifact found; cannot publish release note."
+-              exit 1
+-            fi
+-
+-            cp "${CHANGELOG_FILE}" "${UPDATE_DIR}/${RELEASE_NOTE_FILE}"
+-            # Feed notes should end with exactly one newline so feed commits
+-            # stay free of "new blank line at EOF" warnings.
+-            perl -0pi -e 's/\n+\z/\n/' "${UPDATE_DIR}/${RELEASE_NOTE_FILE}"
+-            echo "Uploading ${MANIFEST} and ${RELEASE_NOTE_FILE}"
+-            git add "${UPDATE_DIR}"
+-            if git diff --cached --quiet; then
+-              echo "No update feed changes to commit."
+-            else
+-              git commit -m "Updating Notes and manifest to version:${MAJOR_VER} ${MINOR_VER} [SKIP_CI]"
+-              git push origin "HEAD:${DEFAULT_BRANCH}"
+-            fi
++            name: release-${{ matrix.cfg.model }}-${{ matrix.cfg.ui }}
++            path: "/project/artifacts/${{ matrix.cfg.model }}-${{ matrix.cfg.ui }}"
+diff --git a/release/src-rt-5.02axhnd.675x/bcmdrivers/opensource/net/enet/impl7/bp_parsing.c b/release/src-rt-5.02axhnd.675x/bcmdrivers/opensource/net/enet/impl7/bp_parsing.c
+index 0c24cf3fea63e47107389bb41d795de489c08eef..6f0fc05e76e8d6846af7d31b6d00d2f67b27dda6 100644
+--- a/release/src-rt-5.02axhnd.675x/bcmdrivers/opensource/net/enet/impl7/bp_parsing.c
++++ b/release/src-rt-5.02axhnd.675x/bcmdrivers/opensource/net/enet/impl7/bp_parsing.c
+@@ -1,3 +1,4 @@
++/* XT8-NoWAN (A-Kucherenko), 2026-12-10: assign LAN1 to eth0 and retain LAN2 and LAN3 names. */
+ /*
+    Copyright (c) 2015 Broadcom Corporation
+    All Rights Reserved
+@@ -342,6 +343,16 @@ static int __init bp_parse_port(enetx_port_t *sw, const ETHERNET_MAC_INFO *emac_
+         .is_wan = port_flags & PORT_FLAG_WAN_ONLY,
+     };
+ 
++#if defined(CONFIG_BCM947622)
++    if (unit == SWITCH_UNIT_EXTERNAL && port < 3) {
++        char board_id[20];
++        static char * const names[] = { "eth0", "eth2", "eth3" };
++
++        if (BpGetBoardId(board_id) == BP_SUCCESS && !strcmp(board_id, "RTAX95Q_2"))
++            dev_name = names[port];
++    }
++#endif
++
+     oam_idx = oam_idx; /* Satisfy compiler warning */
+ 
+     if (port_create(&port_info, sw, &p) > 0)
+diff --git a/release/src-rt-5.02axhnd.675x/bcmdrivers/opensource/net/enet/impl7/enet.c b/release/src-rt-5.02axhnd.675x/bcmdrivers/opensource/net/enet/impl7/enet.c
+index 8c53d9f0ecbef1813b25705d023f4cbebdfc546b..de2d43c1d983170877aa21e198076a40210ec5ac 100644
+--- a/release/src-rt-5.02axhnd.675x/bcmdrivers/opensource/net/enet/impl7/enet.c
++++ b/release/src-rt-5.02axhnd.675x/bcmdrivers/opensource/net/enet/impl7/enet.c
+@@ -1,3 +1,4 @@
++/* XT8-NoWAN (A-Kucherenko), 2026-12-10: reserve a non-bridged eth1 without carrier. */
+ /*
+    <:copyright-BRCM:2015:DUAL/GPL:standard
+    
+@@ -30,6 +31,9 @@
+ #include <linux/etherdevice.h>
+ #include <linux/workqueue.h>
+ #include "board.h"
++#if defined(CONFIG_BCM947622)
++#include "boardparms.h"
++#endif
+ #include "mac_drv.h"
+ #include "enet.h"
+ #include "port.h"
+@@ -2287,6 +2291,78 @@ static int bridge_stp_handler(struct notifier_block *nb, unsigned long event, vo
+ }
+ #endif /* CONFIG_BCM_KF_BRIDGE_STP */
+ 
++#if defined(CONFIG_BCM947622)
++static struct net_device *xt8_reserved_lan;
++
++static ssize_t xt8_reserved_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++    return sprintf(buf, "1\n");
++}
++static DEVICE_ATTR_RO(xt8_reserved);
++
++static int xt8_reserved_lan_open(struct net_device *dev)
++{
++    netif_carrier_off(dev);
++    return 0;
++}
++
++static netdev_tx_t xt8_reserved_lan_xmit(struct sk_buff *skb, struct net_device *dev)
++{
++    dev->stats.tx_dropped++;
++    dev_kfree_skb_any(skb);
++    return NETDEV_TX_OK;
++}
++
++static const struct net_device_ops xt8_reserved_lan_ops = {
++    .ndo_open = xt8_reserved_lan_open,
++    .ndo_start_xmit = xt8_reserved_lan_xmit,
++    .ndo_set_mac_address = eth_mac_addr,
++    .ndo_validate_addr = eth_validate_addr,
++};
++
++/* Called under RTNL before any switch netdevices are registered. */
++static int __init xt8_register_reserved_lan(void)
++{
++    char board_id[20];
++    struct net_device *dev;
++    int rc;
++
++    if (BpGetBoardId(board_id) != BP_SUCCESS || strcmp(board_id, "RTAX95Q_2"))
++        return 0;
++
++    dev = alloc_etherdev(0);
++    if (!dev)
++        return -ENOMEM;
++
++    strlcpy(dev->name, "eth1", IFNAMSIZ);
++    dev->priv_flags |= IFF_DONT_BRIDGE;
++    dev->netdev_ops = &xt8_reserved_lan_ops;
++    eth_hw_addr_random(dev);
++    netif_carrier_off(dev);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,19,0)
++    dev->needs_free_netdev = true;
++#else
++    dev->destructor = free_netdev;
++#endif
++
++    rc = register_netdevice(dev);
++    if (rc) {
++        enet_err("Failed to reserve XT8 reserved LAN eth1: %d\n", rc);
++        free_netdev(dev);
++        return rc;
++    }
++
++    rc = device_create_file(&dev->dev, &dev_attr_xt8_reserved);
++    if (rc) {
++        unregister_netdevice(dev);
++        return rc;
++    }
++    xt8_reserved_lan = dev;
++    pr_info("bcm_enet: reserved XT8 reserved LAN eth1 (no carrier)\n");
++    return 0;
++}
++#endif
++
+ static void __ref bcm_enet_exit(void)
+ {
+     synchronize_net();
+@@ -2326,6 +2402,13 @@ static void __ref bcm_enet_exit(void)
+     enetxapi_queues_uninit(&enetx_channels);
+     rtnl_lock();
+     sw_free(&root_sw);
++#if defined(CONFIG_BCM947622)
++    if (xt8_reserved_lan) {
++        device_remove_file(&xt8_reserved_lan->dev, &dev_attr_xt8_reserved);
++        unregister_netdevice(xt8_reserved_lan);
++        xt8_reserved_lan = NULL;
++    }
++#endif
+     rtnl_unlock();
+ 
+     enet_err("ENET system destructed...\n");
+@@ -2379,6 +2462,13 @@ int __init bcm_enet_init(void)
+         goto exit;
+ 
+     rtnl_lock();
++#if defined(CONFIG_BCM947622)
++    rc = xt8_register_reserved_lan();
++    if (rc) {
++        rtnl_unlock();
++        goto exit;
++    }
++#endif
+     rc = sw_init(root_sw);
+     rtnl_unlock();
+     if (rc)
+diff --git a/release/src-rt-5.02axhnd.675x/shared/opensource/boardparms/bcm963xx/boardparms_47622.c b/release/src-rt-5.02axhnd.675x/shared/opensource/boardparms/bcm963xx/boardparms_47622.c
+index ca9de02cb82d97ba13c5b8f5b7f717484a2773d9..719e4237939a15b943b2ffdaf0501ea482a7d920 100644
+--- a/release/src-rt-5.02axhnd.675x/shared/opensource/boardparms/bcm963xx/boardparms_47622.c
++++ b/release/src-rt-5.02axhnd.675x/shared/opensource/boardparms/bcm963xx/boardparms_47622.c
+@@ -1,3 +1,4 @@
++/* XT8-NoWAN (A-Kucherenko), 2026-12-10: omit the faulty RTAX95Q_2 WAN PHY and SerDes. */
+ #include "bp_defs.h"
+ #include "boardparms.h"
+ #include "bcmSpiRes.h"
+@@ -1418,13 +1419,11 @@ static bp_elem_t g_bcm96755map_rt_ax95q_2[] = {
+     {bp_usGphyBaseAddress,       .u.us = BCM947622_PHY_BASE}, 
+     {bp_ucPhyType0,              .u.uc = BP_ENET_NO_PHY},
+     {bp_usConfigType,            .u.us = BP_ENET_CONFIG_MMAP}, // Cross bar switch
+-    {bp_ulPortMap,               .u.ul = 0x3},
++    {bp_ulPortMap,               .u.ul = 0x1},
+ 	/* 53134 */
+     {bp_ulPhyId0,                .u.ul = RGMII_DIRECT_3P3V | EXTSW_CONNECTED},
+     {bp_ulPortFlags,             .u.ul = PORT_FLAG_TX_INTERNAL_DELAY | PORT_FLAG_RX_INTERNAL_DELAY},
+-	/* 54991 (phy addr 0x7) */
+-    {bp_ulPhyId1,                .u.ul = 6 |  PHY_INTEGRATED_VALID | MAC_IF_SERDES | PHY_EXTERNAL},
+-    {bp_ulPhyId1,                .u.ul = 0x7 | PHY_EXTERNAL | PHY_TYPE_CL45GPHY},
++    /* The faulty 2.5G WAN PHY and its SerDes are omitted. */
+ 	/* 53134 */
+     {bp_ucPhyType1,              .u.uc = BP_ENET_EXTERNAL_SWITCH},
+     {bp_ucPhyAddress,            .u.uc = 0},
+diff --git a/release/src/router/httpd/web.c b/release/src/router/httpd/web.c
+index f57dd0f903c9d0dce81cb98e8ca8fdc8977924b7..1e4a1cba3770f656cc63a1ca021e72f30992a6c9 100644
+--- a/release/src/router/httpd/web.c
++++ b/release/src/router/httpd/web.c
+@@ -13987,7 +13987,19 @@ wps_finish:
+ 		!strcmp(action_mode, "firmware_check")) {
+ 		char event_msg[64] = {0};
+ 
+-		if (!strcmp(action_mode, "firmware_check")){
++		/* Online cfgsync actions on this device only. The manual file-upload
++		 * handler is separate and remains unchanged. */
++		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
++		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++			nvram_set_int("webs_state_flag", 0);
++			nvram_set("webs_state_info", "");
++			nvram_set("webs_state_REQinfo", "");
++			nvram_set("webs_state_url", "");
++			nvram_set_int("webs_state_error", 1);
++			nvram_set_int("webs_state_update", 1);
++			logmessage("XT8-NoWAN", "Online AiMesh firmware action disabled");
++		}
++		else if (!strcmp(action_mode, "firmware_check")){
+ 			if(check_user_agent(user_agent) != FROM_BROWSER)
+ 				nvram_set("webs_update_trigger", "APP_CFG");
+ 			else
+diff --git a/release/src/router/rc/Makefile b/release/src/router/rc/Makefile
+index 2eec3b4c4e448ba28428ba85f45608fe67b50210..485ce971907fa0f667f1408e9d0dca629e64828c 100644
+--- a/release/src/router/rc/Makefile
++++ b/release/src/router/rc/Makefile
+@@ -1,3 +1,4 @@
++# XT8-NoWAN (A-Kucherenko), 2026-12-10: install the XT8 diagnostic observer.
+ 
+ include ../common.mak
+ 
+@@ -1053,6 +1054,9 @@ rc: $(OBJS) $(if $(RTCONFIG_CONNDIAG),libconn_diag.so,)
+ install: all
+ 	@echo "[rc] Installing..."
+ 	@install -D rc $(INSTALLDIR)/sbin/rc
++ifeq ($(BUILD_NAME),RT-AX95Q)
++	@install -m 0755 xt8-aimesh-trace $(INSTALLDIR)/sbin/xt8-aimesh-trace
++endif
+ 	$(if $(RTCONFIG_DEBUG),,@$(STRIP) $(INSTALLDIR)/sbin/rc)
+ 	@chmod 0500 $(INSTALLDIR)/sbin/rc
+ ifeq ($(RTCONFIG_BRCM_HOSTAPD),y)
+diff --git a/release/src/router/rc/init.c b/release/src/router/rc/init.c
+index 56628c8381c2dc9a06f82cbb40c02f277c70c67f..c0952cf4bea7bd642d8cca979281129bf6be9128 100644
+--- a/release/src/router/rc/init.c
++++ b/release/src/router/rc/init.c
+@@ -1,3 +1,4 @@
++/* XT8-NoWAN (A-Kucherenko), 2026-12-10: adapt interface lists and start the diagnostic observer. */
+ 
+ /*
+ 
+@@ -3746,6 +3747,7 @@ int init_nvram(void)
+ 	memset(wan_ifaces, 0, sizeof(wan_ifaces));
+ 	memset(wl_ifaces, 0, sizeof(wl_ifaces));
+ 	nvram_set("rc_support", "");
++	nvram_unset("xt8_nowan_build");	/* Recompute the display flag for this boot. */
+ 	if (reset_gpio) {
+ 		nvram_set_int("btn_rst_gpio", 0xff);
+ 		nvram_set_int("btn_wps_gpio", 0xff);
+@@ -10013,18 +10015,31 @@ int init_nvram(void)
+ #endif
+ 
+ #if defined(RTAX95Q)
+-	case MODEL_RTAX95Q:
++	case MODEL_RTAX95Q: {
++		const int reserved = access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0;
++		/* XT8-NoWAN: display identity and refuse scheduled firmware updates.
++		 * Backend guards use the ROM marker, not this mutable display flag. */
++		nvram_set_int("xt8_nowan_build", 1);
++		nvram_set_int("firmware_check_enable", 0);
++		nvram_set_int("webs_update_enable", 0);
++		nvram_set_int("webs_update_beta", 0);
++		nvram_set_int("webs_state_flag", 0);
++		nvram_set("webs_state_info", "");
++		nvram_set("webs_state_REQinfo", "");
++		nvram_set("webs_state_url", "");
++		nvram_set_int("webs_state_error", 1);
++		nvram_set_int("webs_state_update", 1);
+ #ifdef RTCONFIG_COMFW
+                 nvram_set_int("comfw_type", CF_RTAX95Q);
+ #endif
+ 		update_rf_para();
+ 		nvram_set("lan_ifname", "br0");
+ 		if (is_router_mode()) {
+-			nvram_set("lan_ifnames", "eth1 eth2 eth3 eth4 eth5 eth6");
++			nvram_set("lan_ifnames", reserved ? "eth2 eth3 eth4 eth5 eth6" : "eth1 eth2 eth3 eth4 eth5 eth6");
+ 			nvram_set("wan_ifname", "eth0");
+ 			nvram_set("wan_ifnames", "eth0");
+ 		} else {
+-			nvram_set("lan_ifnames", "eth0 eth1 eth2 eth3 eth4 eth5 eth6");
++			nvram_set("lan_ifnames", reserved ? "eth0 eth2 eth3 eth4 eth5 eth6" : "eth0 eth1 eth2 eth3 eth4 eth5 eth6");
+ 			nvram_set("wan_ifnames", "");
+ 			nvram_set("wan_ifname", "");
+ 		}
+@@ -10056,7 +10071,7 @@ int init_nvram(void)
+ 
+ 		nvram_set("eth_ifnames", "eth0");
+ 		nvram_set("sta_ifnames", "eth4 eth5 eth6");
+-		nvram_set("wired_ifnames", "eth1 eth2 eth3");
++		nvram_set("wired_ifnames", reserved ? "eth2 eth3" : "eth1 eth2 eth3");
+ #endif
+ 
+ 		nvram_unset("0:ledbh39");
+@@ -10097,12 +10112,12 @@ int init_nvram(void)
+ 				if (nvram_match("wans_lanport", "1"))
+ 					set_lan_phy("eth2 eth3");
+ 				else if (nvram_match("wans_lanport", "2"))
+-					set_lan_phy("eth1 eth3");
++					set_lan_phy(reserved ? "eth3" : "eth1 eth3");
+ 				else if (nvram_match("wans_lanport", "3"))
+-					set_lan_phy("eth1 eth2");
++					set_lan_phy(reserved ? "eth2" : "eth1 eth2");
+ 			}
+ 			else
+-				set_lan_phy("eth1 eth2 eth3");
++				set_lan_phy(reserved ? "eth2 eth3" : "eth1 eth2 eth3");
+ 
+ 			if (!(get_wans_dualwan()&WANSCAP_2G))
+ 				add_lan_phy("eth4");
+@@ -10114,6 +10129,8 @@ int init_nvram(void)
+ 				set_wan_phy("");
+ 				for(unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; ++unit) {
+ 					if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_LAN) {
++						if (reserved && nvram_match("wans_lanport", "1"))
++							continue;
+ 						if (nvram_match("wans_lanport", "1"))
+ 							sprintf(wan_if, "eth1");
+ 						else if (nvram_match("wans_lanport", "2"))
+@@ -10155,7 +10172,7 @@ int init_nvram(void)
+ 
+ 		if (!nvram_get("ct_max"))
+ 			nvram_set("ct_max", "300000");
+-		add_rc_support("mssid 2.4G 5G update usbX1");
++		add_rc_support("mssid 2.4G 5G noupdate usbX1");
+ 		add_rc_support("switchctrl"); // broadcom: for jumbo frame only
+ 		add_rc_support("manual_stb");
+ 		add_rc_support("11AX");
+@@ -10171,6 +10188,7 @@ int init_nvram(void)
+ #endif		
+ 
+ 		break;
++	}
+ #endif
+ #if defined(XT8PRO)
+ 	case MODEL_XT8PRO:
+@@ -20561,6 +20579,14 @@ def_boot_reinit:
+ 		nvram_unset(amas_wlc_last_pap);
+ 		nvram_unset(amas_wlc_try_target_bssid);
+ 	}
++#endif
++#if defined(RTAX95Q)
++	if (access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++		char *diag_argv[] = { "/sbin/xt8-aimesh-trace", NULL };
++		pid_t diag_pid;
++
++		_eval(diag_argv, NULL, 0, &diag_pid);
++	}
+ #endif
+ 	init_nvram();  // for system indepent part after getting model
+ 
+diff --git a/release/src/router/rc/lan.c b/release/src/router/rc/lan.c
+index 79cd951b962f8a890fbd3a6920b9e2844b0b5e00..5193772d91a350aa04a9cdab116770c211f57bfb 100644
+--- a/release/src/router/rc/lan.c
++++ b/release/src/router/rc/lan.c
+@@ -1,3 +1,4 @@
++/* XT8-NoWAN (A-Kucherenko), 2026-12-13: reconcile STA selection after DPSTA setup. */
+ /*
+ 
+ 	Copyright 2005, Broadcom Corporation
+@@ -840,6 +841,30 @@ dpsta_ioctl(char *name, void *buf, int len)
+ 	close(s);
+ 	return ret;
+ }
++
++static void bring_up_dpsta(dpsta_enable_info_t *info)
++{
++	int configured = dpsta_ioctl("dpsta", info, sizeof(*info));
++	int up = ifconfig("dpsta", IFUP | IFF_ALLMULTI, NULL, NULL);
++
++#if defined(RTAX95Q) && defined(RTCONFIG_AMAS)
++	/* Recheck init_nvram's STA selection after DPSTA is ready. */
++	if (!configured && !up && nvram_get_int("re_mode") == 1 &&
++	    dpsta_mode() && nvram_match("sta_phy_ifnames", "eth4 eth5 eth6") &&
++	    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++		char carrier[8];
++
++		if (f_read_string("/sys/class/net/eth0/carrier", carrier, sizeof(carrier)) > 0 &&
++		    carrier[0] == '0') {
++			nvram_set("sta_phy_ifnames", "dpsta");
++			logmessage("xt8-v6", "DPSTA ready: sta_phy_ifnames eth4 eth5 eth6 -> dpsta");
++		}
++	}
++#else
++	(void)configured;
++	(void)up;
++#endif
++}
+ #endif
+ 
+ /**
+@@ -2379,10 +2404,7 @@ gmac3_no_swbr:
+ 			strcpy((char *)info.upstream_if[di], name);
+ 			di++;
+ 		}
+-		dpsta_ioctl("dpsta", &info, sizeof(dpsta_enable_info_t));
+-
+-		/* Bring up dpsta interface */
+-		ifconfig("dpsta", IFUP | IFF_ALLMULTI, NULL, NULL);
++		bring_up_dpsta(&info);
+ 	}
+ #endif
+ 
+@@ -5457,10 +5479,7 @@ gmac3_no_swbr:
+ 			strcpy((char *)info.upstream_if[di], name);
+ 			di++;
+ 		}
+-		dpsta_ioctl("dpsta", &info, sizeof(dpsta_enable_info_t));
+-
+-		/* Bring up dpsta interface */
+-		ifconfig("dpsta", IFUP | IFF_ALLMULTI, NULL, NULL);
++		bring_up_dpsta(&info);
+ 	}
+ #endif
+ 
+diff --git a/release/src/router/rc/services.c b/release/src/router/rc/services.c
+index 46268e2330c7705a80c9b8b57b2436423621a32c..45fd5211c60101e196d1547eceed4184a0fa6d57 100644
+--- a/release/src/router/rc/services.c
++++ b/release/src/router/rc/services.c
+@@ -1,3 +1,4 @@
++/* XT8-NoWAN (A-Kucherenko), 2026-12-13: log cfgsync requesters. */
+ /*
+  * Miscellaneous services
+  *
+@@ -18580,6 +18581,18 @@ start_write_smb_conf();
+ #ifdef RTCONFIG_CFGSYNC
+ 	else if (strcmp(script, "cfgsync")==0)
+ 	{
++#if defined(RTAX95Q) && defined(RTCONFIG_AMAS)
++		if (nvram_get_int("re_mode") == 1 && access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++			char path[64], comm[32] = {0};
++			int requester = nvram_get_int("rc_service_pid");
++
++			snprintf(path, sizeof(path), "/proc/%d/comm", requester);
++			f_read_string(path, comm, sizeof(comm));
++			comm[strcspn(comm, "\r\n")] = 0;
++			logmessage("xt8-v6", "cfgsync action=%d requester=%d (%s) lan=%d path=%d",
++				action, requester, comm, nvram_get_int("lan_state_t"), nvram_get_int("amas_path_stat"));
++		}
++#endif
+ 		if(action&RC_SERVICE_STOP) stop_cfgsync();
+ 		if(action&RC_SERVICE_START) start_cfgsync();
+ 	}
+@@ -22633,6 +22646,20 @@ void start_firmware_webs_update(void)
+ 	char *cmd[] = {"/sbin/firmware_webs_update", NULL};
+ 	pid_t pid;
+ 
++	/* XT8-NoWAN: block the automatic cfgsync firmware-update service only.
++	 * Do not intercept the ordinary manual upload/upgrade service. */
++	if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
++	    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++		nvram_set_int("webs_state_flag", 0);
++		nvram_set("webs_state_info", "");
++		nvram_set("webs_state_REQinfo", "");
++		nvram_set("webs_state_url", "");
++		nvram_set_int("webs_state_error", 1);
++		nvram_set_int("webs_state_update", 1);
++		logmessage("XT8-NoWAN", "Online firmware update service disabled");
++		return;
++	}
++
+ 	stop_firmware_webs_update();
+ 
+ 	_eval(cmd, NULL, 0, &pid);
+diff --git a/release/src/router/rc/watchdog.c b/release/src/router/rc/watchdog.c
+index 40dbea4d446d6118af0b6daea543f6f7a7e6cf1b..a13ea4c65eb1d767dcbccdec3a87c50111a7ec10 100644
+--- a/release/src/router/rc/watchdog.c
++++ b/release/src/router/rc/watchdog.c
+@@ -8023,6 +8023,11 @@ static void auto_firmware_check()
+ 		period_retry = (period_retry+1) % 3;
+ #endif
+ 
++		/* Do not proceed to online checks/upgrades on XT8-NoWAN. */
++		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
++		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0)
++			return;
++
+ 		if(!nvram_contains_word("rc_support", "noupdate")){
+ #if defined(RTL_WTDOG)
+ 			stop_rtl_watchdog();
+@@ -10759,6 +10764,10 @@ void auto_firmware_check_merlin()
+ #endif
+ 		}
+ 
++		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
++		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0)
++			return;
++
+ 		if (!nvram_get_int("firmware_check_enable") ||
+ 		    nvram_contains_word("rc_support", "noupdate"))
+ 			return;
+diff --git a/release/src/router/rc/xt8-aimesh-trace b/release/src/router/rc/xt8-aimesh-trace
+new file mode 100755
+index 0000000000000000000000000000000000000000..df979ee9e61cef20221e490b5111632bb657cf05
+--- /dev/null
++++ b/release/src/router/rc/xt8-aimesh-trace
+@@ -0,0 +1,82 @@
++#!/bin/sh
++# XT8-NoWAN (A-Kucherenko), 2026-12-10: add console and RAM diagnostics.
++# XT8-NoWAN (A-Kucherenko), 2026-12-13: extend WPA and backhaul tracing.
++# Started once by sysinit on the XT8 with the reserved eth1.
++umask 077
++dir=/tmp/xt8-v51
++mkdir "$dir" || exit 0
++log=$dir/trace
++records=0
++
++emit() {
++    if [ "$records" -ge 256 ]; then
++        mv -f "$log" "$log.1" || exit 1
++        records=0
++    fi
++    read -r uptime_sec rest </proc/uptime
++    line="[xt8-v51 ${uptime_sec}s] $*"
++    printf '%s\n' "$line" >>"$log" || exit 1
++    printf '%s\n' "$line" >/dev/console 2>/dev/null
++    records=$((records + 1))
++}
++
++wifi_status() {
++    for band in 0 1 2; do
++        ctrl=/var/run/wl"$band"_wpa_supplicant
++        [ -d "$ctrl" ] || continue
++        wpa_cli-2.7 -p "$ctrl/" status 2>/dev/null |
++            awk -v band="$band" -F= '/^(bssid|freq|wpa_state)=/ {printf " wl%s_%s=%s",band,$1,$2}'
++    done
++}
++
++emit "observer started V6"
++previous=
++last_re=
++last_clients=
++last_addr=
++saved=0
++ticks=0
++while :; do
++    re=$(nvram get re_mode)
++    clients=$(pidof cfg_client)
++    pidfile=
++    if [ -r /var/run/cfg_client.pid ]; then
++        read -r pidfile </var/run/cfg_client.pid
++    fi
++    addr=$(ip -4 addr show dev br0 2>/dev/null | awk '$1 == "inet" { print $2; exit }')
++    state="re_mode=$re br0=$addr cfg_client=[$clients] pidfile=$pidfile"
++    if [ "$re" = 1 ]; then
++        for key in amas_path_stat_v3 amas_path_report_v3 amas_bdl_wanstate amas_wlc_action amas_wlc_action_band amas_wlc_action_state amas_wlc_active amas_send_action dpsta_ifnames amas_eth0_linkrate sw_mode cfg_master cfg_first_sync cfg_alive lan_state_t amas_ifname amas_path_stat re_conn_t wlready rc_service rc_service_pid sta_ifnames sta_phy_ifnames eth_ifnames wired_ifnames amas_eth0_ifname amas_eth0_state amas_eth0_ethType amas_ethif_type; do
++            state="$state $key=$(nvram get "$key")"
++        done
++        state="$state$(wifi_status) bh=[$(pidof amas_bhctrl)] lan=[$(pidof amas_lanctrl)] wlc=[$(pidof amas_wlcconnect)]"
++        state="$state cfg_server=[$(pidof cfg_server)]"
++    fi
++    if [ "$state" != "$previous" ] || [ "$ticks" -ge 30 ]; then
++        emit "$state"
++        previous=$state
++        ticks=0
++    fi
++    if [ "$saved" = 0 ] && [ "$re" = 1 ] && [ "$last_re" = 1 ]; then
++        reason=
++        if [ -n "$last_clients" ] && [ "$clients" != "$last_clients" ]; then
++            reason=cfg_client_pid_change
++        elif [ -n "$last_addr" ] && [ "$last_addr" != "$addr" ] && [ -n "$last_clients" ]; then
++            reason=br0_address_change
++        elif [ -n "$clients" ] && [ -n "$pidfile" ]; then
++            case " $clients " in
++                *" $pidfile "*) ;;
++                *) reason=cfg_client_pidfile_mismatch ;;
++            esac
++        fi
++        if [ -n "$reason" ]; then
++            emit "first observed transition=$reason"
++            { if [ -f "$log.1" ]; then cat "$log.1"; fi; cat "$log"; } >"$dir/first-event" && saved=1
++        fi
++    fi
++    last_re=$re
++    last_clients=$clients
++    last_addr=$addr
++    ticks=$((ticks + 1))
++    sleep 2
++done
+diff --git a/release/src/router/rom/Makefile b/release/src/router/rom/Makefile
+index 24ec98561f17384892050d1a5c47ef41c6c97bb4..70b9c858f04cc9b58596a4637ffbe9d6d2e45f08 100644
+--- a/release/src/router/rom/Makefile
++++ b/release/src/router/rom/Makefile
+@@ -86,6 +86,12 @@ certs-install: certs/ca-bundle.crt
+ install:
+ 	mkdir -p $(INSTALLDIR)
+ 	( tar --exclude=.svn --exclude=*.bak -cpf - rom bin ) | ( cd $(INSTALLDIR) && tar -xpf - )
++# XT8-NoWAN (2026-12-23): identify the custom RT-AX95Q image before network setup.
++	rm -f $(INSTALLDIR)/rom/etc/xt8-nowan
++ifeq ($(BUILD_NAME),RT-AX95Q)
++	printf "%s\n" "XT8-NoWAN: manual firmware upgrades only" > $(INSTALLDIR)/rom/etc/xt8-nowan
++	chmod 0444 $(INSTALLDIR)/rom/etc/xt8-nowan
++endif
+ ifeq ($(RTCONFIG_DEBUG),y)
+ 	$(if $(or $(RTCONFIG_SOC_IPQ8064),$(RTCONFIG_SOC_IPQ8074)),install -m 0755 $(if $(filter y,$(MUSL64)),gdb.ipq807x.musl64,gdb.ipq806x) $(INSTALLDIR)/bin/gdb)
+ 	$(if $(RTCONFIG_MT798X),install -m 0755 gdb-10.1-arm64-musl $(INSTALLDIR)/bin/gdb)
+diff --git a/release/src/router/rom/webs_scripts/merlin_webs_update.sh b/release/src/router/rom/webs_scripts/merlin_webs_update.sh
+index 06599c21f7d42b0b9266b79b4388f621755f657e..816b8505857400ee84a5bb0ffeebd3fc3582a13e 100755
+--- a/release/src/router/rom/webs_scripts/merlin_webs_update.sh
++++ b/release/src/router/rom/webs_scripts/merlin_webs_update.sh
+@@ -2,7 +2,7 @@
+ 
+ # Please increment whenever updater behavior or feed compatibility changes.
+ # SCRIPT_VERSTAG format: YYMMDDHH
+-readonly SCRIPT_VERSTAG="26112413"
++readonly SCRIPT_VERSTAG="26122413"
+ 
+ wget_options="-q -t 2 -T 30"
+ 
+@@ -13,6 +13,21 @@ nvram set webs_state_flag=0   # 0: Don't do upgrade  1: Do upgrade
+ nvram set webs_state_error=0
+ nvram set webs_state_url=""
+ 
++# XT8-NoWAN: do not query or offer incompatible upstream firmware.
++# ROM marker is permanent; the reserved interface is a fallback, not a prerequisite.
++if [ -f /rom/etc/xt8-nowan ] || [ -e /sys/class/net/eth1/xt8_reserved ]; then
++    echo "XT8-NoWAN: online firmware updates disabled; use a compatible manual image" > /tmp/webs_upgrade.log
++    nvram set firmware_check_enable=0
++    nvram set webs_update_enable=0
++    nvram set webs_update_beta=0
++    nvram set webs_state_info=""
++    nvram set webs_state_REQinfo=""
++    # Not an 'up to date' result: no upstream manifest was checked.
++    nvram set webs_state_error=1
++    nvram set webs_state_update=1
++    exit 0
++fi
++
+ #openssl support rsa check
+ IS_SUPPORT_NOTIFICATION_CENTER=$(nvram get rc_support|grep -i nt_center)
+ if [ "$IS_SUPPORT_NOTIFICATION_CENTER" != "" ]; then
+diff --git a/release/src/router/shared/sysdeps/broadcom/broadcom.c b/release/src/router/shared/sysdeps/broadcom/broadcom.c
+index 5de4148783b6bb723bdd422d6baee97506935ffc..72320a31c522b8e630cad052506d9298beb60a38 100644
+--- a/release/src/router/shared/sysdeps/broadcom/broadcom.c
++++ b/release/src/router/shared/sysdeps/broadcom/broadcom.c
+@@ -1,3 +1,4 @@
++/* XT8-NoWAN (A-Kucherenko), 2026-12-10: read uplink rate and report the remapped WAN on eth0. */
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -982,6 +983,25 @@ get_uplinkports_linkrate(char *ifname)
+ 	int lret=0;
+ 	int len;
+ 	int verbose = nvram_get_int("verbose");
++#if defined(RTAX95Q)
++	if (access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++		char path[64], value[16];
++		int speed;
++
++		if (!ifname || (strcmp(ifname, "eth0") && strcmp(ifname, "eth2") && strcmp(ifname, "eth3")))
++			return 0;
++
++		/* Resolve the rate on the registered switch netdevice. */
++		snprintf(path, sizeof(path), "/sys/class/net/%s/carrier", ifname);
++		if (f_read_string(path, value, sizeof(value)) <= 0 || value[0] != '1')
++			return 0;
++		snprintf(path, sizeof(path), "/sys/class/net/%s/speed", ifname);
++		if (f_read_string(path, value, sizeof(value)) <= 0)
++			return 0;
++		speed = atoi(value);
++		return speed > 0 ? speed : 0;
++	}
++#endif
+ #if defined(RTCONFIG_HND_ROUTER_AX_6710) || defined(BCM4912) || defined(BCM6756) || defined(BCM4906_504)
+ 	int lan_ports = 16;
+ 	int lrate[lan_ports+1];
+@@ -2507,6 +2527,15 @@ void get_phy_port_mapping(phy_port_mapping *port_mapping)
+ 		return;
+ 
+ 	memcpy(port_mapping, &port_mapping_static, sizeof(phy_port_mapping));
++#if defined(RTAX95Q)
++	if (access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++		/* W0 now uses the physical LAN1 PHY. Keep LAN2, LAN3 and USB. */
++		port_mapping->port[0].max_rate = port_mapping->port[1].max_rate;
++		memmove(&port_mapping->port[1], &port_mapping->port[2],
++			(port_mapping->count - 2) * sizeof(port_mapping->port[0]));
++		--port_mapping->count;
++	}
++#endif
+ 
+ 	port_mapping->extsw_count = 0;
+ #if defined(RTCONFIG_EXT_RTL8365MB) 
+diff --git a/release/src/router/www/Advanced_FirmwareUpgrade_Content.asp b/release/src/router/www/Advanced_FirmwareUpgrade_Content.asp
+index 4563e870e44781c73de572c8a8f1919521116574..46e935f724aeda422c36f1f87a0e9b9ab097dfaa 100644
+--- a/release/src/router/www/Advanced_FirmwareUpgrade_Content.asp
++++ b/release/src/router/www/Advanced_FirmwareUpgrade_Content.asp
+@@ -126,6 +126,8 @@ var webs_state_error = '<% nvram_get("webs_state_error"); %>';
+ var webs_state_info = '<% nvram_get("webs_state_info"); %>';
+ var webs_state_REQinfo = '<% nvram_get("webs_state_REQinfo"); %>';
+ var webs_state_flag = '<% nvram_get("webs_state_flag"); %>';
++// Display-only identity set in the XT8-NoWAN model initialization.
++var xt8_nowan_build = '<% nvram_get("xt8_nowan_build"); %>' == "1";
+ 
+ var confirm_show = '<% get_parameter("confirm_show"); %>';
+ var nt_flag = '<% get_parameter("flag"); %>';
+@@ -295,6 +297,7 @@ function load_time_min(){
+ 	}
+ }
+ function save_update_enable(flag){
++	if (xt8_nowan_notice()) return;
+ 	var hour_tmp="02";
+ 	var min_tmp="00";
+ 	
+@@ -318,12 +321,20 @@ function save_update_enable(flag){
+ 	}
+ }
+ function change_beta_path(flag){
++	if (xt8_nowan_notice()) return;
+ 	
+ 	document.firmware_form.webs_update_beta.value = (document.form.check_beta.checked)? 1:0;
+ 	document.firmware_form.webs_update_ts.value = "";
+ 	document.firmware_form.submit();
+ }
+ 
++function xt8_nowan_notice(){
++	if (!xt8_nowan_build) return false;
++	$("#xt8_nowan_notice").show();
++	$("#update_div, #linkpage_div, #auto_upgrade_setting, #fwcheck_tr, #check_beta_div, #amas_update, .label-fw_revert, .label-fw_rbk, .aimesh_fw_rbk").hide();
++	return true;
++}
++
+ function initial(){
+ 	show_menu();
+ 	showDST();
+@@ -675,6 +686,7 @@ function initial(){
+ 		$("#modem_fw_upgrade").css("display", "");
+ 	}
+ 
++	xt8_nowan_notice();
+ }
+ 
+ var dead = 0;
+@@ -754,6 +766,7 @@ function detect_firmware(flag){
+ }
+ 
+ function do_show_confirm(flag){
++	if (xt8_nowan_notice()) return;
+ 
+ 					if(flag==1 || flag==2){
+ 						document.getElementById('update_scan').style.display="none";
+@@ -795,6 +808,7 @@ function do_show_confirm(flag){
+ }
+ 
+ function cfgsync_firmware_check(){
++	if (xt8_nowan_notice()) return;
+ 	$.ajax({
+ 			url: '/apply.cgi?action_mode=firmware_check',
+ 			dataType: 'script',
+@@ -809,6 +823,7 @@ function cfgsync_firmware_check(){
+ }
+ 
+ function cfgsync_firmware_upgrade(){
++	if (xt8_nowan_notice()) return;
+ 	$.ajax({
+ 			url: '/apply.cgi?action_mode=firmware_upgrade',
+ 			dataType: 'script',
+@@ -823,6 +838,7 @@ function cfgsync_firmware_upgrade(){
+ }
+ 
+ function detect_update(){
++	if (xt8_nowan_notice()) return;
+ 	var download_info = 0;
+ 	if(sw_mode != "1" || (link_status == "2" && link_auxstatus == "0") || (link_status == "2" && link_auxstatus == "2")){
+ 		
+@@ -1856,6 +1872,7 @@ function check_AiMesh_fw_version(_fw) {
+ }
+ 
+ function toggle_fw_check(state) {
++	if (xt8_nowan_notice()) return;
+ 	httpApi.nvramSet({
+ 			"firmware_check_enable" : state,
+ 			"action_mode": "apply"});
+@@ -2116,6 +2133,13 @@ function toggle_fw_check(state) {
+ 					</div>
+ 				</td>
+ 			</tr>
++			<tr id="xt8_nowan_notice" style="display:none;">
++				<th>XT8-NoWAN</th>
++				<td>Online firmware updates are disabled. This does not mean that the firmware is up to date.
++					Install only a compatible XT8-NoWAN image manually.
++					<a href="https://github.com/A-Kucherenko/XT8-NoWAN/releases" target="_blank" rel="noopener noreferrer">Check XT8-NoWAN releases</a>.
++				</td>
++			</tr>
+ 			<tr id="manually_upgrade_tr">
+ 				<th><#FW_item5#></th>
+ 				<td>
+-- 
+2.56.1
+

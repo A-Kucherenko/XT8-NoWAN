@@ -2,7 +2,7 @@
 
 # Please increment whenever updater behavior or feed compatibility changes.
 # SCRIPT_VERSTAG format: YYMMDDHH
-readonly SCRIPT_VERSTAG="26112413"
+readonly SCRIPT_VERSTAG="26122413"
 
 wget_options="-q -t 2 -T 30"
 
@@ -12,6 +12,21 @@ nvram set webs_state_update=0 # INITIALIZING
 nvram set webs_state_flag=0   # 0: Don't do upgrade  1: Do upgrade
 nvram set webs_state_error=0
 nvram set webs_state_url=""
+
+# XT8-NoWAN: do not query or offer incompatible upstream firmware.
+# ROM marker is permanent; the reserved interface is a fallback, not a prerequisite.
+if [ -f /rom/etc/xt8-nowan ] || [ -e /sys/class/net/eth1/xt8_reserved ]; then
+    echo "XT8-NoWAN: online firmware updates disabled; use a compatible manual image" > /tmp/webs_upgrade.log
+    nvram set firmware_check_enable=0
+    nvram set webs_update_enable=0
+    nvram set webs_update_beta=0
+    nvram set webs_state_info=""
+    nvram set webs_state_REQinfo=""
+    # Not an 'up to date' result: no upstream manifest was checked.
+    nvram set webs_state_error=1
+    nvram set webs_state_update=1
+    exit 0
+fi
 
 #openssl support rsa check
 IS_SUPPORT_NOTIFICATION_CENTER=$(nvram get rc_support|grep -i nt_center)

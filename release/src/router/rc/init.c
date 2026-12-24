@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-10: adapt interface lists and start the diagnostic observer. */
 
 /*
 
@@ -3746,6 +3747,7 @@ int init_nvram(void)
 	memset(wan_ifaces, 0, sizeof(wan_ifaces));
 	memset(wl_ifaces, 0, sizeof(wl_ifaces));
 	nvram_set("rc_support", "");
+	nvram_unset("xt8_nowan_build");	/* Recompute the display flag for this boot. */
 	if (reset_gpio) {
 		nvram_set_int("btn_rst_gpio", 0xff);
 		nvram_set_int("btn_wps_gpio", 0xff);
@@ -10013,18 +10015,31 @@ int init_nvram(void)
 #endif
 
 #if defined(RTAX95Q)
-	case MODEL_RTAX95Q:
+	case MODEL_RTAX95Q: {
+		const int reserved = access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0;
+		/* XT8-NoWAN: display identity and refuse scheduled firmware updates.
+		 * Backend guards use the ROM marker, not this mutable display flag. */
+		nvram_set_int("xt8_nowan_build", 1);
+		nvram_set_int("firmware_check_enable", 0);
+		nvram_set_int("webs_update_enable", 0);
+		nvram_set_int("webs_update_beta", 0);
+		nvram_set_int("webs_state_flag", 0);
+		nvram_set("webs_state_info", "");
+		nvram_set("webs_state_REQinfo", "");
+		nvram_set("webs_state_url", "");
+		nvram_set_int("webs_state_error", 1);
+		nvram_set_int("webs_state_update", 1);
 #ifdef RTCONFIG_COMFW
                 nvram_set_int("comfw_type", CF_RTAX95Q);
 #endif
 		update_rf_para();
 		nvram_set("lan_ifname", "br0");
 		if (is_router_mode()) {
-			nvram_set("lan_ifnames", "eth1 eth2 eth3 eth4 eth5 eth6");
+			nvram_set("lan_ifnames", reserved ? "eth2 eth3 eth4 eth5 eth6" : "eth1 eth2 eth3 eth4 eth5 eth6");
 			nvram_set("wan_ifname", "eth0");
 			nvram_set("wan_ifnames", "eth0");
 		} else {
-			nvram_set("lan_ifnames", "eth0 eth1 eth2 eth3 eth4 eth5 eth6");
+			nvram_set("lan_ifnames", reserved ? "eth0 eth2 eth3 eth4 eth5 eth6" : "eth0 eth1 eth2 eth3 eth4 eth5 eth6");
 			nvram_set("wan_ifnames", "");
 			nvram_set("wan_ifname", "");
 		}
@@ -10056,7 +10071,7 @@ int init_nvram(void)
 
 		nvram_set("eth_ifnames", "eth0");
 		nvram_set("sta_ifnames", "eth4 eth5 eth6");
-		nvram_set("wired_ifnames", "eth1 eth2 eth3");
+		nvram_set("wired_ifnames", reserved ? "eth2 eth3" : "eth1 eth2 eth3");
 #endif
 
 		nvram_unset("0:ledbh39");
@@ -10097,12 +10112,12 @@ int init_nvram(void)
 				if (nvram_match("wans_lanport", "1"))
 					set_lan_phy("eth2 eth3");
 				else if (nvram_match("wans_lanport", "2"))
-					set_lan_phy("eth1 eth3");
+					set_lan_phy(reserved ? "eth3" : "eth1 eth3");
 				else if (nvram_match("wans_lanport", "3"))
-					set_lan_phy("eth1 eth2");
+					set_lan_phy(reserved ? "eth2" : "eth1 eth2");
 			}
 			else
-				set_lan_phy("eth1 eth2 eth3");
+				set_lan_phy(reserved ? "eth2 eth3" : "eth1 eth2 eth3");
 
 			if (!(get_wans_dualwan()&WANSCAP_2G))
 				add_lan_phy("eth4");
@@ -10114,6 +10129,8 @@ int init_nvram(void)
 				set_wan_phy("");
 				for(unit = WAN_UNIT_FIRST; unit < WAN_UNIT_MAX; ++unit) {
 					if (get_dualwan_by_unit(unit) == WANS_DUALWAN_IF_LAN) {
+						if (reserved && nvram_match("wans_lanport", "1"))
+							continue;
 						if (nvram_match("wans_lanport", "1"))
 							sprintf(wan_if, "eth1");
 						else if (nvram_match("wans_lanport", "2"))
@@ -10155,7 +10172,7 @@ int init_nvram(void)
 
 		if (!nvram_get("ct_max"))
 			nvram_set("ct_max", "300000");
-		add_rc_support("mssid 2.4G 5G update usbX1");
+		add_rc_support("mssid 2.4G 5G noupdate usbX1");
 		add_rc_support("switchctrl"); // broadcom: for jumbo frame only
 		add_rc_support("manual_stb");
 		add_rc_support("11AX");
@@ -10171,6 +10188,7 @@ int init_nvram(void)
 #endif		
 
 		break;
+	}
 #endif
 #if defined(XT8PRO)
 	case MODEL_XT8PRO:
@@ -20560,6 +20578,14 @@ def_boot_reinit:
 		snprintf(amas_wlc_try_target_bssid, sizeof(amas_wlc_try_target_bssid), "amas_wlc%d_try_target_bssid", k);
 		nvram_unset(amas_wlc_last_pap);
 		nvram_unset(amas_wlc_try_target_bssid);
+	}
+#endif
+#if defined(RTAX95Q)
+	if (access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+		char *diag_argv[] = { "/sbin/xt8-aimesh-trace", NULL };
+		pid_t diag_pid;
+
+		_eval(diag_argv, NULL, 0, &diag_pid);
 	}
 #endif
 	init_nvram();  // for system indepent part after getting model

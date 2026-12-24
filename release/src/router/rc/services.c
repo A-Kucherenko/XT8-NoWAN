@@ -1,3 +1,4 @@
+/* XT8-NoWAN (A-Kucherenko), 2026-12-13: log cfgsync requesters. */
 /*
  * Miscellaneous services
  *
@@ -18580,6 +18581,18 @@ start_write_smb_conf();
 #ifdef RTCONFIG_CFGSYNC
 	else if (strcmp(script, "cfgsync")==0)
 	{
+#if defined(RTAX95Q) && defined(RTCONFIG_AMAS)
+		if (nvram_get_int("re_mode") == 1 && access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+			char path[64], comm[32] = {0};
+			int requester = nvram_get_int("rc_service_pid");
+
+			snprintf(path, sizeof(path), "/proc/%d/comm", requester);
+			f_read_string(path, comm, sizeof(comm));
+			comm[strcspn(comm, "\r\n")] = 0;
+			logmessage("xt8-v6", "cfgsync action=%d requester=%d (%s) lan=%d path=%d",
+				action, requester, comm, nvram_get_int("lan_state_t"), nvram_get_int("amas_path_stat"));
+		}
+#endif
 		if(action&RC_SERVICE_STOP) stop_cfgsync();
 		if(action&RC_SERVICE_START) start_cfgsync();
 	}
@@ -22632,6 +22645,20 @@ void start_firmware_webs_update(void)
 {
 	char *cmd[] = {"/sbin/firmware_webs_update", NULL};
 	pid_t pid;
+
+	/* XT8-NoWAN: block the automatic cfgsync firmware-update service only.
+	 * Do not intercept the ordinary manual upload/upgrade service. */
+	if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
+	    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+		nvram_set_int("webs_state_flag", 0);
+		nvram_set("webs_state_info", "");
+		nvram_set("webs_state_REQinfo", "");
+		nvram_set("webs_state_url", "");
+		nvram_set_int("webs_state_error", 1);
+		nvram_set_int("webs_state_update", 1);
+		logmessage("XT8-NoWAN", "Online firmware update service disabled");
+		return;
+	}
 
 	stop_firmware_webs_update();
 
