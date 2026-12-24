@@ -86,6 +86,12 @@ certs-install: certs/ca-bundle.crt
 install:
 	mkdir -p $(INSTALLDIR)
 	( tar --exclude=.svn --exclude=*.bak -cpf - rom bin ) | ( cd $(INSTALLDIR) && tar -xpf - )
+# XT8-NoWAN (2026-12-23): identify the custom RT-AX95Q image before network setup.
+	rm -f $(INSTALLDIR)/rom/etc/xt8-nowan
+ifeq ($(BUILD_NAME),RT-AX95Q)
+	printf "%s\n" "XT8-NoWAN: manual firmware upgrades only" > $(INSTALLDIR)/rom/etc/xt8-nowan
+	chmod 0444 $(INSTALLDIR)/rom/etc/xt8-nowan
+endif
 ifeq ($(RTCONFIG_DEBUG),y)
 	$(if $(or $(RTCONFIG_SOC_IPQ8064),$(RTCONFIG_SOC_IPQ8074)),install -m 0755 $(if $(filter y,$(MUSL64)),gdb.ipq807x.musl64,gdb.ipq806x) $(INSTALLDIR)/bin/gdb)
 	$(if $(RTCONFIG_MT798X),install -m 0755 gdb-10.1-arm64-musl $(INSTALLDIR)/bin/gdb)

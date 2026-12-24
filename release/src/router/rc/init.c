@@ -3746,6 +3746,7 @@ int init_nvram(void)
 	memset(wan_ifaces, 0, sizeof(wan_ifaces));
 	memset(wl_ifaces, 0, sizeof(wl_ifaces));
 	nvram_set("rc_support", "");
+	nvram_unset("xt8_nowan_build");	/* Recompute the display flag for this boot. */
 	if (reset_gpio) {
 		nvram_set_int("btn_rst_gpio", 0xff);
 		nvram_set_int("btn_wps_gpio", 0xff);
@@ -10015,6 +10016,18 @@ int init_nvram(void)
 #if defined(RTAX95Q)
 	case MODEL_RTAX95Q: {
 		const int reserved = access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0;
+		/* XT8-NoWAN: display identity and refuse scheduled firmware updates.
+		 * Backend guards use the ROM marker, not this mutable display flag. */
+		nvram_set_int("xt8_nowan_build", 1);
+		nvram_set_int("firmware_check_enable", 0);
+		nvram_set_int("webs_update_enable", 0);
+		nvram_set_int("webs_update_beta", 0);
+		nvram_set_int("webs_state_flag", 0);
+		nvram_set("webs_state_info", "");
+		nvram_set("webs_state_REQinfo", "");
+		nvram_set("webs_state_url", "");
+		nvram_set_int("webs_state_error", 1);
+		nvram_set_int("webs_state_update", 1);
 #ifdef RTCONFIG_COMFW
                 nvram_set_int("comfw_type", CF_RTAX95Q);
 #endif
@@ -10158,7 +10171,7 @@ int init_nvram(void)
 
 		if (!nvram_get("ct_max"))
 			nvram_set("ct_max", "300000");
-		add_rc_support("mssid 2.4G 5G update usbX1");
+		add_rc_support("mssid 2.4G 5G noupdate usbX1");
 		add_rc_support("switchctrl"); // broadcom: for jumbo frame only
 		add_rc_support("manual_stb");
 		add_rc_support("11AX");

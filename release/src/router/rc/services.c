@@ -2124,6 +2124,7 @@ void start_dnsmasq(void)
 #endif
 	if (nvram_get_int("dnssec_enable")) {
 		fprintf(fp, "trust-anchor=.,20326,8,2,E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D\n"
+		            "trust-anchor=.,38696,8,2,683D2D0ACB8C9B712A1948B27F741219298D0A450D612C483AF444A4C0FB2B16\n"
 		            "dnssec\n");
 
 		/* If NTP isn't set yet, wait until rc's ntp signals us to start validating time */
@@ -22623,6 +22624,20 @@ void start_firmware_webs_update(void)
 {
 	char *cmd[] = {"/sbin/firmware_webs_update", NULL};
 	pid_t pid;
+
+	/* XT8-NoWAN: block the automatic cfgsync firmware-update service only.
+	 * Do not intercept the ordinary manual upload/upgrade service. */
+	if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
+	    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+		nvram_set_int("webs_state_flag", 0);
+		nvram_set("webs_state_info", "");
+		nvram_set("webs_state_REQinfo", "");
+		nvram_set("webs_state_url", "");
+		nvram_set_int("webs_state_error", 1);
+		nvram_set_int("webs_state_update", 1);
+		logmessage("XT8-NoWAN", "Online firmware update service disabled");
+		return;
+	}
 
 	stop_firmware_webs_update();
 

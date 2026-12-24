@@ -1,0 +1,325 @@
+From 0251d377ee8c83be68d7179b4b4c688d3275a7a4 Mon Sep 17 00:00:00 2001
+From: Eric Sauvageau <merlin@asuswrt-merlin.net>
+Date: Sun, 1 Feb 2026 01:40:15 -0500
+Subject: [PATCH 1/2] rc: Add new 2024 IANA Root trust anchor
+
+The new anchor will start being used in October 2026.
+
+(cherry picked from commit cbcc70dc89be42289d5d10a4458867d87d3f612a)
+(cherry picked from commit 279aae12e26b9ec9a03cb4e7d299f65029f443aa)
+---
+ release/src/router/rc/services.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/release/src/router/rc/services.c b/release/src/router/rc/services.c
+index f2ece4ff2586db7db69dc19868d7ea2f3cb813cd..6287be21d53b8b8124e551e26ad3460f73a8a30d 100644
+--- a/release/src/router/rc/services.c
++++ b/release/src/router/rc/services.c
+@@ -2124,6 +2124,7 @@ void start_dnsmasq(void)
+ #endif
+ 	if (nvram_get_int("dnssec_enable")) {
+ 		fprintf(fp, "trust-anchor=.,20326,8,2,E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D\n"
++		            "trust-anchor=.,38696,8,2,683D2D0ACB8C9B712A1948B27F741219298D0A450D612C483AF444A4C0FB2B16\n"
+ 		            "dnssec\n");
+ 
+ 		/* If NTP isn't set yet, wait until rc's ntp signals us to start validating time */
+-- 
+2.56.1
+
+
+From b21d2953509d59390a9995ad2b21d331da1fa341 Mon Sep 17 00:00:00 2001
+From: XT8-NoWAN patch review <patch-review@localhost>
+Date: Wed, 23 Dec 2026 22:44:00 +0200
+Subject: [PATCH 2/2] XT8-NoWAN: guard online firmware updates and show manual
+ update notice
+
+Install a read-only ROM identity in the RT-AX95Q build. Preserve the
+reserved-interface fallback without relying on driver readiness.
+Disable the known scheduled checks and advertise noupdate. Guard local
+cfgsync firmware actions and the automatic firmware-update service.
+Keep normal manual uploads and firmware image validation unchanged.
+
+The proprietary/remote AiMesh node update path is not qualified by
+this patch. Test on hardware before release; avoid initiating automatic
+node updates from an unmodified parent.
+
+Based on the user-supplied XT8 online-update patch with additional guards.
+
+Co-authored-by: Claude <noreply@anthropic.com>
+---
+ release/src/router/httpd/web.c                | 14 ++++++++++-
+ release/src/router/rc/init.c                  | 15 +++++++++++-
+ release/src/router/rc/services.c              | 14 +++++++++++
+ release/src/router/rc/watchdog.c              |  9 +++++++
+ release/src/router/rom/Makefile               |  6 +++++
+ .../rom/webs_scripts/merlin_webs_update.sh    | 15 ++++++++++++
+ .../www/Advanced_FirmwareUpgrade_Content.asp  | 24 +++++++++++++++++++
+ 7 files changed, 95 insertions(+), 2 deletions(-)
+
+diff --git a/release/src/router/httpd/web.c b/release/src/router/httpd/web.c
+index a8dcd0ca2397f33aa1752c349ba2fd1a779c7a72..ecc61bea715d00a9e9f4fbcb28364ddc9e116cfc 100644
+--- a/release/src/router/httpd/web.c
++++ b/release/src/router/httpd/web.c
+@@ -13930,7 +13930,19 @@ wps_finish:
+ 		!strcmp(action_mode, "firmware_check")) {
+ 		char event_msg[64] = {0};
+ 
+-		if (!strcmp(action_mode, "firmware_check")){
++		/* Online cfgsync actions on this device only. The manual file-upload
++		 * handler is separate and remains unchanged. */
++		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
++		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++			nvram_set_int("webs_state_flag", 0);
++			nvram_set("webs_state_info", "");
++			nvram_set("webs_state_REQinfo", "");
++			nvram_set("webs_state_url", "");
++			nvram_set_int("webs_state_error", 1);
++			nvram_set_int("webs_state_update", 1);
++			logmessage("XT8-NoWAN", "Online AiMesh firmware action disabled");
++		}
++		else if (!strcmp(action_mode, "firmware_check")){
+ 			if(check_user_agent(user_agent) != FROM_BROWSER)
+ 				nvram_set("webs_update_trigger", "APP_CFG");
+ 			else
+diff --git a/release/src/router/rc/init.c b/release/src/router/rc/init.c
+index e10c7dfa91255f083eca8e5ad7616e5aef81d064..b434ec31eb907cf699d0c064c557fbdf04f881bd 100644
+--- a/release/src/router/rc/init.c
++++ b/release/src/router/rc/init.c
+@@ -3746,6 +3746,7 @@ int init_nvram(void)
+ 	memset(wan_ifaces, 0, sizeof(wan_ifaces));
+ 	memset(wl_ifaces, 0, sizeof(wl_ifaces));
+ 	nvram_set("rc_support", "");
++	nvram_unset("xt8_nowan_build");	/* Recompute the display flag for this boot. */
+ 	if (reset_gpio) {
+ 		nvram_set_int("btn_rst_gpio", 0xff);
+ 		nvram_set_int("btn_wps_gpio", 0xff);
+@@ -10015,6 +10016,18 @@ int init_nvram(void)
+ #if defined(RTAX95Q)
+ 	case MODEL_RTAX95Q: {
+ 		const int reserved = access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0;
++		/* XT8-NoWAN: display identity and refuse scheduled firmware updates.
++		 * Backend guards use the ROM marker, not this mutable display flag. */
++		nvram_set_int("xt8_nowan_build", 1);
++		nvram_set_int("firmware_check_enable", 0);
++		nvram_set_int("webs_update_enable", 0);
++		nvram_set_int("webs_update_beta", 0);
++		nvram_set_int("webs_state_flag", 0);
++		nvram_set("webs_state_info", "");
++		nvram_set("webs_state_REQinfo", "");
++		nvram_set("webs_state_url", "");
++		nvram_set_int("webs_state_error", 1);
++		nvram_set_int("webs_state_update", 1);
+ #ifdef RTCONFIG_COMFW
+                 nvram_set_int("comfw_type", CF_RTAX95Q);
+ #endif
+@@ -10158,7 +10171,7 @@ int init_nvram(void)
+ 
+ 		if (!nvram_get("ct_max"))
+ 			nvram_set("ct_max", "300000");
+-		add_rc_support("mssid 2.4G 5G update usbX1");
++		add_rc_support("mssid 2.4G 5G noupdate usbX1");
+ 		add_rc_support("switchctrl"); // broadcom: for jumbo frame only
+ 		add_rc_support("manual_stb");
+ 		add_rc_support("11AX");
+diff --git a/release/src/router/rc/services.c b/release/src/router/rc/services.c
+index 6287be21d53b8b8124e551e26ad3460f73a8a30d..dcee6ec2386ea5cfc251067e96fa882ab82baafa 100644
+--- a/release/src/router/rc/services.c
++++ b/release/src/router/rc/services.c
+@@ -22625,6 +22625,20 @@ void start_firmware_webs_update(void)
+ 	char *cmd[] = {"/sbin/firmware_webs_update", NULL};
+ 	pid_t pid;
+ 
++	/* XT8-NoWAN: block the automatic cfgsync firmware-update service only.
++	 * Do not intercept the ordinary manual upload/upgrade service. */
++	if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
++	    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
++		nvram_set_int("webs_state_flag", 0);
++		nvram_set("webs_state_info", "");
++		nvram_set("webs_state_REQinfo", "");
++		nvram_set("webs_state_url", "");
++		nvram_set_int("webs_state_error", 1);
++		nvram_set_int("webs_state_update", 1);
++		logmessage("XT8-NoWAN", "Online firmware update service disabled");
++		return;
++	}
++
+ 	stop_firmware_webs_update();
+ 
+ 	_eval(cmd, NULL, 0, &pid);
+diff --git a/release/src/router/rc/watchdog.c b/release/src/router/rc/watchdog.c
+index 6216cb0c8cc05ae03be3f9afccc162b87e87f21d..fffaafe9cd2b829afd6669173dda333bcf6b08bb 100644
+--- a/release/src/router/rc/watchdog.c
++++ b/release/src/router/rc/watchdog.c
+@@ -8022,6 +8022,11 @@ static void auto_firmware_check()
+ 		period_retry = (period_retry+1) % 3;
+ #endif
+ 
++		/* Do not proceed to online checks/upgrades on XT8-NoWAN. */
++		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
++		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0)
++			return;
++
+ 		if(!nvram_contains_word("rc_support", "noupdate")){
+ #if defined(RTL_WTDOG)
+ 			stop_rtl_watchdog();
+@@ -10732,6 +10737,10 @@ void auto_firmware_check_merlin()
+ #endif
+ 		}
+ 
++		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
++		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0)
++			return;
++
+ 		if (!nvram_get_int("firmware_check_enable") ||
+ 		    nvram_contains_word("rc_support", "noupdate"))
+ 			return;
+diff --git a/release/src/router/rom/Makefile b/release/src/router/rom/Makefile
+index 24ec98561f17384892050d1a5c47ef41c6c97bb4..70b9c858f04cc9b58596a4637ffbe9d6d2e45f08 100644
+--- a/release/src/router/rom/Makefile
++++ b/release/src/router/rom/Makefile
+@@ -86,6 +86,12 @@ certs-install: certs/ca-bundle.crt
+ install:
+ 	mkdir -p $(INSTALLDIR)
+ 	( tar --exclude=.svn --exclude=*.bak -cpf - rom bin ) | ( cd $(INSTALLDIR) && tar -xpf - )
++# XT8-NoWAN (2026-12-23): identify the custom RT-AX95Q image before network setup.
++	rm -f $(INSTALLDIR)/rom/etc/xt8-nowan
++ifeq ($(BUILD_NAME),RT-AX95Q)
++	printf "%s\n" "XT8-NoWAN: manual firmware upgrades only" > $(INSTALLDIR)/rom/etc/xt8-nowan
++	chmod 0444 $(INSTALLDIR)/rom/etc/xt8-nowan
++endif
+ ifeq ($(RTCONFIG_DEBUG),y)
+ 	$(if $(or $(RTCONFIG_SOC_IPQ8064),$(RTCONFIG_SOC_IPQ8074)),install -m 0755 $(if $(filter y,$(MUSL64)),gdb.ipq807x.musl64,gdb.ipq806x) $(INSTALLDIR)/bin/gdb)
+ 	$(if $(RTCONFIG_MT798X),install -m 0755 gdb-10.1-arm64-musl $(INSTALLDIR)/bin/gdb)
+diff --git a/release/src/router/rom/webs_scripts/merlin_webs_update.sh b/release/src/router/rom/webs_scripts/merlin_webs_update.sh
+index 605232e55a58c8f20791ea97637709b1f1cd065a..785463d34e3b51c8a4004b83808a6564c4e568f3 100755
+--- a/release/src/router/rom/webs_scripts/merlin_webs_update.sh
++++ b/release/src/router/rom/webs_scripts/merlin_webs_update.sh
+@@ -11,6 +11,21 @@ nvram set webs_state_flag=0   # 0: Don't do upgrade  1: Do upgrade
+ nvram set webs_state_error=0
+ nvram set webs_state_url=""
+ 
++# XT8-NoWAN: do not query or offer incompatible upstream firmware.
++# ROM marker is permanent; the reserved interface is a fallback, not a prerequisite.
++if [ -f /rom/etc/xt8-nowan ] || [ -e /sys/class/net/eth1/xt8_reserved ]; then
++    echo "XT8-NoWAN: online firmware updates disabled; use a compatible manual image" > /tmp/webs_upgrade.log
++    nvram set firmware_check_enable=0
++    nvram set webs_update_enable=0
++    nvram set webs_update_beta=0
++    nvram set webs_state_info=""
++    nvram set webs_state_REQinfo=""
++    # Not an 'up to date' result: no upstream manifest was checked.
++    nvram set webs_state_error=1
++    nvram set webs_state_update=1
++    exit 0
++fi
++
+ #openssl support rsa check
+ IS_SUPPORT_NOTIFICATION_CENTER=$(nvram get rc_support|grep -i nt_center)
+ if [ "$IS_SUPPORT_NOTIFICATION_CENTER" != "" ]; then
+diff --git a/release/src/router/www/Advanced_FirmwareUpgrade_Content.asp b/release/src/router/www/Advanced_FirmwareUpgrade_Content.asp
+index 4563e870e44781c73de572c8a8f1919521116574..46e935f724aeda422c36f1f87a0e9b9ab097dfaa 100644
+--- a/release/src/router/www/Advanced_FirmwareUpgrade_Content.asp
++++ b/release/src/router/www/Advanced_FirmwareUpgrade_Content.asp
+@@ -126,6 +126,8 @@ var webs_state_error = '<% nvram_get("webs_state_error"); %>';
+ var webs_state_info = '<% nvram_get("webs_state_info"); %>';
+ var webs_state_REQinfo = '<% nvram_get("webs_state_REQinfo"); %>';
+ var webs_state_flag = '<% nvram_get("webs_state_flag"); %>';
++// Display-only identity set in the XT8-NoWAN model initialization.
++var xt8_nowan_build = '<% nvram_get("xt8_nowan_build"); %>' == "1";
+ 
+ var confirm_show = '<% get_parameter("confirm_show"); %>';
+ var nt_flag = '<% get_parameter("flag"); %>';
+@@ -295,6 +297,7 @@ function load_time_min(){
+ 	}
+ }
+ function save_update_enable(flag){
++	if (xt8_nowan_notice()) return;
+ 	var hour_tmp="02";
+ 	var min_tmp="00";
+ 	
+@@ -318,12 +321,20 @@ function save_update_enable(flag){
+ 	}
+ }
+ function change_beta_path(flag){
++	if (xt8_nowan_notice()) return;
+ 	
+ 	document.firmware_form.webs_update_beta.value = (document.form.check_beta.checked)? 1:0;
+ 	document.firmware_form.webs_update_ts.value = "";
+ 	document.firmware_form.submit();
+ }
+ 
++function xt8_nowan_notice(){
++	if (!xt8_nowan_build) return false;
++	$("#xt8_nowan_notice").show();
++	$("#update_div, #linkpage_div, #auto_upgrade_setting, #fwcheck_tr, #check_beta_div, #amas_update, .label-fw_revert, .label-fw_rbk, .aimesh_fw_rbk").hide();
++	return true;
++}
++
+ function initial(){
+ 	show_menu();
+ 	showDST();
+@@ -675,6 +686,7 @@ function initial(){
+ 		$("#modem_fw_upgrade").css("display", "");
+ 	}
+ 
++	xt8_nowan_notice();
+ }
+ 
+ var dead = 0;
+@@ -754,6 +766,7 @@ function detect_firmware(flag){
+ }
+ 
+ function do_show_confirm(flag){
++	if (xt8_nowan_notice()) return;
+ 
+ 					if(flag==1 || flag==2){
+ 						document.getElementById('update_scan').style.display="none";
+@@ -795,6 +808,7 @@ function do_show_confirm(flag){
+ }
+ 
+ function cfgsync_firmware_check(){
++	if (xt8_nowan_notice()) return;
+ 	$.ajax({
+ 			url: '/apply.cgi?action_mode=firmware_check',
+ 			dataType: 'script',
+@@ -809,6 +823,7 @@ function cfgsync_firmware_check(){
+ }
+ 
+ function cfgsync_firmware_upgrade(){
++	if (xt8_nowan_notice()) return;
+ 	$.ajax({
+ 			url: '/apply.cgi?action_mode=firmware_upgrade',
+ 			dataType: 'script',
+@@ -823,6 +838,7 @@ function cfgsync_firmware_upgrade(){
+ }
+ 
+ function detect_update(){
++	if (xt8_nowan_notice()) return;
+ 	var download_info = 0;
+ 	if(sw_mode != "1" || (link_status == "2" && link_auxstatus == "0") || (link_status == "2" && link_auxstatus == "2")){
+ 		
+@@ -1856,6 +1872,7 @@ function check_AiMesh_fw_version(_fw) {
+ }
+ 
+ function toggle_fw_check(state) {
++	if (xt8_nowan_notice()) return;
+ 	httpApi.nvramSet({
+ 			"firmware_check_enable" : state,
+ 			"action_mode": "apply"});
+@@ -2116,6 +2133,13 @@ function toggle_fw_check(state) {
+ 					</div>
+ 				</td>
+ 			</tr>
++			<tr id="xt8_nowan_notice" style="display:none;">
++				<th>XT8-NoWAN</th>
++				<td>Online firmware updates are disabled. This does not mean that the firmware is up to date.
++					Install only a compatible XT8-NoWAN image manually.
++					<a href="https://github.com/A-Kucherenko/XT8-NoWAN/releases" target="_blank" rel="noopener noreferrer">Check XT8-NoWAN releases</a>.
++				</td>
++			</tr>
+ 			<tr id="manually_upgrade_tr">
+ 				<th><#FW_item5#></th>
+ 				<td>
+-- 
+2.56.1
+

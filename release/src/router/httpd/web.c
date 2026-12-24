@@ -13930,7 +13930,19 @@ wps_finish:
 		!strcmp(action_mode, "firmware_check")) {
 		char event_msg[64] = {0};
 
-		if (!strcmp(action_mode, "firmware_check")){
+		/* Online cfgsync actions on this device only. The manual file-upload
+		 * handler is separate and remains unchanged. */
+		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
+		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0) {
+			nvram_set_int("webs_state_flag", 0);
+			nvram_set("webs_state_info", "");
+			nvram_set("webs_state_REQinfo", "");
+			nvram_set("webs_state_url", "");
+			nvram_set_int("webs_state_error", 1);
+			nvram_set_int("webs_state_update", 1);
+			logmessage("XT8-NoWAN", "Online AiMesh firmware action disabled");
+		}
+		else if (!strcmp(action_mode, "firmware_check")){
 			if(check_user_agent(user_agent) != FROM_BROWSER)
 				nvram_set("webs_update_trigger", "APP_CFG");
 			else

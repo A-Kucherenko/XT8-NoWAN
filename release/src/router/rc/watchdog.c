@@ -8022,6 +8022,11 @@ static void auto_firmware_check()
 		period_retry = (period_retry+1) % 3;
 #endif
 
+		/* Do not proceed to online checks/upgrades on XT8-NoWAN. */
+		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
+		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0)
+			return;
+
 		if(!nvram_contains_word("rc_support", "noupdate")){
 #if defined(RTL_WTDOG)
 			stop_rtl_watchdog();
@@ -10731,6 +10736,10 @@ void auto_firmware_check_merlin()
 				return;
 #endif
 		}
+
+		if (access("/rom/etc/xt8-nowan", F_OK) == 0 ||
+		    access("/sys/class/net/eth1/xt8_reserved", F_OK) == 0)
+			return;
 
 		if (!nvram_get_int("firmware_check_enable") ||
 		    nvram_contains_word("rc_support", "noupdate"))
